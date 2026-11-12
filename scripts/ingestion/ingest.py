@@ -16,7 +16,7 @@ from sqlalchemy.orm import Session
 
 from backend.app.src.db.models import Molecule, MoleculeEmbedding, MoleculeSource
 
-from .embeddings import EMBEDDING_MODEL, unimol_embeddings
+from .embeddings import EMBEDDING_MODEL, EMBEDDING_MODEL_VERSION, unimol_embeddings
 from .fetch_molecules import fetch_molecule_pages
 from .fingerprints import morgan_fingerprint, standardize_smiles
 from .source_data_models.chembl_source import ChEMBLSource
@@ -34,7 +34,6 @@ class IngestSettings(BaseSettings):
     )
     max_molecules: int = 10_000
     page_size: int = 1000  # ChEMBL's maximum
-    embedding_model_version: str = "unimolv1"
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
 
 
@@ -102,7 +101,7 @@ def load_page(session: Session, records: list[dict], embedding_version: str) -> 
     to_embed = [s for s, mid in molecule_ids.items() if mid not in already_embedded]
     if to_embed:
         embed_start = time.perf_counter()
-        vectors = unimol_embeddings(to_embed, embedding_version)
+        vectors = unimol_embeddings(to_embed)
         stats["embed_s"] = time.perf_counter() - embed_start
         session.execute(
             insert(MoleculeEmbedding).on_conflict_do_nothing(),
@@ -133,7 +132,7 @@ async def main() -> None:
         settings.page_size,
         engine.url.render_as_string(hide_password=True),
         EMBEDDING_MODEL,
-        settings.embedding_model_version,
+        EMBEDDING_MODEL_VERSION,
     )
     totals = {"fetched": 0, "unparseable": 0, "new_molecules": 0, "embedded": 0}
     page_no, run_start = 0, time.perf_counter()  # page_no counts completed pages
@@ -144,7 +143,7 @@ async def main() -> None:
                 ChEMBLSource(), settings.max_molecules, settings.page_size
             ):
                 fetch_s = time.perf_counter() - fetch_start
-                stats = load_page(session, page, settings.embedding_model_version)
+                stats = load_page(session, page, EMBEDDING_MODEL_VERSION)
                 for key in totals:
                     totals[key] += len(page) if key == "fetched" else stats[key]
                 total_s = stats.get("total_s", 0.0)

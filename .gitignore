@@ -264,3 +264,11 @@ Thumbs.db
 
 .idea/
 
+
+# MLflow tracking store and artifacts (scripts in experiments/ run from the repo root)
+mlflow.db
+mlruns/
+mlartifacts/
+
+# fine-tuned embedding checkpoints (also logged as MLflow artifacts)
+experiments/models/

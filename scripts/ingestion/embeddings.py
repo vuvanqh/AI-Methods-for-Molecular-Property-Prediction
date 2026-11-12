@@ -1,22 +1,18 @@
-from functools import cache
-
 import numpy as np
-from unimol_tools import UniMolRepr
 
-EMBEDDING_MODEL = "unimol"
+from backend.app.src.rag.embeddings.unimol_embeddings import unimol_embeddings as _embedder
 
-
-@cache
-def _model(version: str) -> UniMolRepr:
-    # weights download from Hugging Face (dptech/Uni-Mol-Models) on first use, then come from the local cache
-    return UniMolRepr(data_type="molecule", model_name=version, remove_hs=False)
+# the app's own embedder, so stored vectors always match what retrieval queries with
+# (same weights and version key; UNIMOL_CHECKPOINT in .env switches both to a fine-tuned model)
+EMBEDDING_MODEL = _embedder.name
+EMBEDDING_MODEL_VERSION = _embedder.version
 
 
-def unimol_embeddings(smiles: list[str], version: str = "unimolv1") -> np.ndarray:
+def unimol_embeddings(smiles: list[str]) -> np.ndarray:
     '''
     Shape (len(smiles), 512) for unimolv1.
     '''
-    return np.asarray(_model(version).get_repr(smiles), dtype=np.float32)
+    return _embedder.embedd_batch(smiles)
 
 
 if __name__ == "__main__":

@@ -22,3 +22,7 @@ class BaseEmbeddings(ABC):
     @abstractmethod
     def embedd(self, smiles: str) -> np.ndarray:
         raise NotImplementedError("Subclasses must implement the embedd method.")
+
+    def embedd_batch(self, smiles: list[str]) -> np.ndarray:
+        """Shape (len(smiles), dim). Override when the model batches natively."""
+        return np.stack([self.embedd(s) for s in smiles])

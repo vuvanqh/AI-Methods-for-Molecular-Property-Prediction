@@ -13,6 +13,8 @@ REPO_ROOT_ENV = Path(__file__).resolve().parents[4] / ".env"
 
 class UniMolSettings(BaseSettings):
     model_name: str = "unimolv1"
+    # fine-tuned backbone from experiments/finetune_embeddings.py (env UNIMOL_CHECKPOINT); None = pretrained weights
+    unimol_checkpoint: str | None = None
     batch_size: int = 32
     remove_hydrogens: bool = False
     idle_unload_seconds: float = 600
