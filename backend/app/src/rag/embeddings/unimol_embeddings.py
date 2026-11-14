@@ -1,12 +1,13 @@
 import gc
+import threading
 from pathlib import Path
 
+import numpy as np
 import torch
 from unimol_tools import UniMolRepr
+
 from ..config import unimolSettings
-import numpy as np
 from .base_embeddings import BaseEmbeddings
-import threading
 
 
 class UniMolEmbeddings(BaseEmbeddings):
@@ -15,7 +16,7 @@ class UniMolEmbeddings(BaseEmbeddings):
     def __init__(
         self, device: str = "cuda", checkpoint: str | None = unimolSettings.unimol_checkpoint
     ):
-        self.device = device
+        super().__init__(device)
         self.checkpoint = checkpoint
         # stored vectors are keyed by version, so a fine-tuned model must never share the pretrained one's
         self.version = (
@@ -23,7 +24,6 @@ class UniMolEmbeddings(BaseEmbeddings):
             if checkpoint is None
             else f"{unimolSettings.model_name}-ft-{Path(checkpoint).parent.name}"
         )
-        self.model = None
         self._lock = threading.Lock()
         self._unload_timer: threading.Timer | None = None
 

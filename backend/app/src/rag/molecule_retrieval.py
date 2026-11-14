@@ -1,27 +1,37 @@
 from sqlalchemy.orm import Session
+
 from .embeddings.base_embeddings import BaseEmbeddings
-from .retrieval_type import RetrievalType
 from .retrieval.fingerprint_retrieval import FingerprintRetrieval
-from .retrieval.semantic_retrieval import SemanticRetrieval
-from .retrieval.retrieval_base import Retrieval
 from .retrieval.hybrid_retrieval import HybridRetrieval
+from .retrieval.retrieval_base import Retrieval
+from .retrieval.semantic_retrieval import SemanticRetrieval
+from .retrieval_type import RetrievalType
 
 
-def create_retriever(
-    retrieval_type: RetrievalType,
-    db: Session,
-    embedding_model: BaseEmbeddings | None = None,
-) -> Retrieval:
-    if retrieval_type == RetrievalType.FINGERPRINT:
-        return FingerprintRetrieval(db)
+# TO-DOOOO!!!!!
+class Retriever:
+    def __init__(
+        self,
+        retrieval_type: RetrievalType,
+        embedding_model: BaseEmbeddings | None = None,
+    ):
+        if retrieval_type != RetrievalType.FINGERPRINT and embedding_model is None:
+            raise ValueError(
+                "Embedding model must be provided for semantic or fusion retrieval."
+            )
 
-    if embedding_model is None:
-        raise ValueError(
-            "Embedding model must be provided for semantic or fusion retrieval."
-        )
+        self.retrieval_type = retrieval_type
+        self.embedding_model = embedding_model
 
-    semantic = SemanticRetrieval(db, embedding_model)
-    if retrieval_type == RetrievalType.SEMANTIC:
-        return semantic
+    def create_retriever(
+        self,
+        db: Session,
+    ) -> Retrieval:
+        if self.retrieval_type == RetrievalType.FINGERPRINT:
+            return FingerprintRetrieval(db)
 
-    return HybridRetrieval(FingerprintRetrieval(db), semantic)
+        semantic = SemanticRetrieval(db, self.embedding_model)
+        if self.retrieval_type == RetrievalType.SEMANTIC:
+            return semantic
+
+        return HybridRetrieval(FingerprintRetrieval(db), semantic)

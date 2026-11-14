@@ -1,9 +1,10 @@
-from fastapi import APIRouter, status, Depends
+from fastapi import APIRouter, Depends, Request, status
 from fastapi.responses import JSONResponse
-from .model import InferenceRequest, PredictionResponse, ErrorResponse
-from .service import predict_properties
-from .db.session import get_db
 from sqlalchemy.orm import Session
+
+from .db.session import get_db
+from .model import ErrorResponse, InferenceRequest, PredictionResponse
+from .service import predict_properties
 
 app_router = APIRouter()
 
@@ -25,19 +26,29 @@ app_router = APIRouter()
     },
 )
 async def predict_properties_endpoint(
-    request: InferenceRequest, db: Session = Depends(get_db)
+    request: Request,
+    payload: InferenceRequest,
+    db: Session = Depends(get_db),
 ):
+    state = request.app.state
     try:
-        result = await predict_properties(request.smiles, db)
+        result = await predict_properties(
+            payload.smiles,
+            state.retriever,
+            state.evidence_sources,
+            state.llm_client,
+            state.gnn_client,
+            db,
+        )
         return result
 
-    except ValueError as _:
+    except ValueError:
         return JSONResponse(
             status_code=422,
             content={"message": "The molecule could not be processed."},
         )
 
-    except ConnectionError as _:
+    except ConnectionError:
         return JSONResponse(
             status_code=503,
             content={"message": "GNN service unavailable."},
