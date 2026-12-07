@@ -11,7 +11,9 @@ RUN apt-get update \
 
 # dependencies first: this layer is rebuilt only when the lock changes, not on every edit
 COPY pyproject.toml uv.lock ./
-RUN uv sync --frozen --no-dev --no-install-project
+# the cache mount keeps torch and unimol downloaded across rebuilds when the lock changes
+RUN --mount=type=cache,target=/root/.cache/uv \
+    uv sync --frozen --no-dev --no-install-project
 
 COPY src ./src
 
