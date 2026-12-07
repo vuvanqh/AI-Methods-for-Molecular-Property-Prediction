@@ -7,6 +7,7 @@ import httpx
 import pytest
 
 from src.clients import ChEMBLClient, GNNClient, LLMClient
+from src.clients.chembl_client import MAX_PAGES
 from src.core.config import settings
 from tests.fakes import LLM_SUMMARY, gnn_payload
 from tests.unit.conftest import run_client
@@ -240,6 +241,47 @@ def test_chembl_client_paginates_and_propagates_next_page_error(
             ChEMBLClient("http://chembl/api/data"),
             lambda c: c.get_activities("CHEMBL1"),
         )
+
+
+def test_chembl_client_refuses_to_follow_next_to_another_host(
+    mock_http: HttpMocker,
+) -> None:
+    hosts: list[str] = []
+
+    def handler(req: httpx.Request) -> httpx.Response:
+        hosts.append(req.url.host)
+        return _page(
+            "activities", [{"id": 1}], "https://evil.test/api/data/activity.json"
+        )
+
+    mock_http(handler)
+    with pytest.raises(ConnectionError, match="evil.test"):
+        run_client(
+            ChEMBLClient("http://chembl/api/data"),
+            lambda c: c.get_activities("CHEMBL1"),
+        )
+
+    assert hosts == ["chembl"]
+
+
+def test_chembl_client_stops_a_self_referential_next_at_the_page_cap(
+    mock_http: HttpMocker,
+) -> None:
+    requests = 0
+
+    def handler(req: httpx.Request) -> httpx.Response:
+        nonlocal requests
+        requests += 1
+        return _page("activities", [{"id": 1}], "/api/data/activity.json?offset=1")
+
+    mock_http(handler)
+    with pytest.raises(ConnectionError, match=f"more than {MAX_PAGES} pages"):
+        run_client(
+            ChEMBLClient("http://chembl/api/data"),
+            lambda c: c.get_activities("CHEMBL1"),
+        )
+
+    assert requests == MAX_PAGES
 
 
 @pytest.mark.parametrize(

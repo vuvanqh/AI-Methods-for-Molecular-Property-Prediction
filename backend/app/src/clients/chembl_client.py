@@ -13,6 +13,9 @@ DOCUMENT_FIELDS = "document_chembl_id,title,abstract,journal,year,doi"
 PAGE_LIMIT = 1000
 # chembl allows only a few hundred document ids per request, so we batch them to avoid 400 errors (url length limit)
 DOCUMENT_BATCH_SIZE = 50
+# 1000 rows per page puts this far past any real molecule; it stops a
+# self-referential next from paging forever
+MAX_PAGES = 100
 
 
 class ChEMBLClient(Client):
@@ -73,8 +76,14 @@ class ChEMBLClient(Client):
         url = self.url.join(f"{resource}.json")
         query: dict | None = {**params, "limit": PAGE_LIMIT}
         rows = []
+        pages = 0
         try:
             while url is not None:
+                pages += 1
+                if pages > MAX_PAGES:
+                    raise ConnectionError(
+                        f"ChEMBL returned more than {MAX_PAGES} pages for {resource}"
+                    )
                 response = await self.http.get(url, params=query)
                 if response.is_error:
                     raise ConnectionError(
@@ -84,6 +93,11 @@ class ChEMBLClient(Client):
                 rows.extend(page[key])
                 next_page = page["page_meta"]["next"]
                 url = self.url.join(next_page) if next_page else None
+                # join() would follow an absolute next to any host
+                if url is not None and url.host != self.url.host:
+                    raise ConnectionError(
+                        f"ChEMBL pagination pointed off {self.url.host} to {url.host}"
+                    )
                 # None keeps the query string of next; {} would replace it with nothing
                 query = None
         except httpx.RequestError as exc:
