@@ -52,8 +52,7 @@ def _build(
     nbs = neighbours or []
     ev = evidence if evidence is not None else [[] for _ in range(len(nbs) + 1)]
     return build_prompt(
-        smiles,
-        DEFAULT_MOLECULE,
+        {**DEFAULT_MOLECULE, "smiles": smiles},
         gnn_data or EMPTY_GNN,
         nbs,
         ev,
@@ -186,11 +185,12 @@ def test_multi_neighbour_numbering_alignment_and_zero_neighbours() -> None:
     assert "[1]" not in _build(neighbours=[], evidence=[[]])
 
 
-def test_positive_task_attributions_index_raw_smiles_and_cap_top_atoms(
+def test_positive_task_attributions_index_canonical_smiles_and_cap_top_atoms(
     prompt_limits,
 ) -> None:
     prompt_limits(top_attributed_atoms=2)
-    # In raw non-canonical "NCCC", nitrogen is atom 0; canonical "CCCN" puts nitrogen at atom 3.
+    # The GNN canonicalizes before indexing: "CCCN" has a carbon at atom 0,
+    # where the raw "NCCC" has the nitrogen.
     gnn_data = {
         "predictions": {"hERG_Karim": True, "CYP3A4": False, "AMES": True},
         "probabilities": {"hERG_Karim": 0.91, "CYP3A4": 0.12, "AMES": 0.65},
@@ -201,14 +201,16 @@ def test_positive_task_attributions_index_raw_smiles_and_cap_top_atoms(
         },
     }
 
-    prompt = _build(smiles="NCCC", gnn_data=gnn_data)
+    prompt = _build(smiles="CCCN", gnn_data=gnn_data)
     lines = {
         t: next(line for line in prompt.splitlines() if f"- {t}:" in line)
         for t in ("hERG_Karim", "CYP3A4", "AMES")
     }
 
     herg = lines["hERG_Karim"]
-    assert "positive" in herg and herg.index("N0") < herg.index("C1")
+    assert "positive" in herg and herg.index("C0") < herg.index("C1")
+    # "N0" would mean the attributions were read against the raw SMILES instead
+    assert "N0" not in herg
     assert "N3" not in herg and "C2" not in herg and "C3" not in herg
     assert "negative" in lines["CYP3A4"] and "contributing atoms" not in lines["CYP3A4"]
     assert "positive" in lines["AMES"]

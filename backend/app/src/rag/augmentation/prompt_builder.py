@@ -94,7 +94,6 @@ def _top_atoms(mol: Chem.Mol, scores: dict) -> str:
 
 
 def build_prompt(
-    smiles: str,
     molecule: dict,
     gnn_data: dict,
     neighbours: list[RetrievedMolecule],
@@ -106,8 +105,8 @@ def build_prompt(
     into one prompt. evidence[0] belongs to the queried molecule, evidence[n] to
     neighbour n, matching the numbered sources the frontend shows.
     """
-    # the GNN indexes atoms in the order of the SMILES it received, not the canonical one
-    mol = Chem.MolFromSmiles(smiles)
+    # the GNN canonicalizes before indexing atoms, so attributions only line up with the canonical form
+    mol = Chem.MolFromSmiles(molecule["smiles"])
     lines = [
         f"Queried molecule: {molecule['smiles']} ({molecule['formula']}, {molecule['molar_mass']:.1f} g/mol)",
         "",

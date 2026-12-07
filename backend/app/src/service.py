@@ -54,7 +54,7 @@ async def predict_properties(
         )
         llm_summary = await _summarize(
             llm_client,
-            build_prompt(smiles, molecule, gnn_data, results, evidence, unavailable),
+            build_prompt(molecule, gnn_data, results, evidence, unavailable),
         )
 
         similar_compounds_list = [

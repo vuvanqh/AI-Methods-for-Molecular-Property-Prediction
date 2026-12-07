@@ -139,11 +139,10 @@ def test_predict_properties_orchestrates_pipeline_and_preserves_raw_vs_canonical
         "https://www.ebi.ac.uk/chembl/explore/compound/CHEMBL424"
     ]
     assert res.llm_summary == LLM_SUMMARY
-    # Prompt indexes atoms against raw "NCCC" (nitrogen at N0, not canonical N3)
-    assert (
-        "N0" in seen["llm_prompts"][0]
-        and "[1] O=C(O)c1ccccc1O" in seen["llm_prompts"][0]
-    )
+    # The GNN gets raw "NCCC" but indexes atoms canonically, so the prompt must name
+    # atom 0 as the carbon of "CCCN" ("N0" would mean it read the raw ordering instead).
+    assert "C0" in seen["llm_prompts"][0] and "N0" not in seen["llm_prompts"][0]
+    assert "[1] O=C(O)c1ccccc1O" in seen["llm_prompts"][0]
     assert db.events == ["add", "commit"]
     assert db.added[0].status == AnalysisStatus.COMPLETED and db.added[0].results == raw
     assert db.added[0].config == {
