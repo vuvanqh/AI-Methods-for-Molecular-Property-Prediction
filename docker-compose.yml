@@ -33,6 +33,9 @@ services:
       GNN_SERVICE_URL: http://gnn-xai:8000/gnn-xai
       OPENROUTER_API_KEY: ${OPENROUTER_API_KEY:?set it in .env}
       LLM_MODEL: ${LLM_MODEL:-nvidia/nemotron-3-ultra-550b-a55b:free}
+      # a free-tier model can queue for minutes; the summary degrades to empty, so bound it
+      # rather than let a request outlive the callers waiting on it
+      LLM_TIMEOUT_SECONDS: ${LLM_TIMEOUT_SECONDS:-45}
     ports:
       - "127.0.0.1:8001:8001"
     depends_on:
