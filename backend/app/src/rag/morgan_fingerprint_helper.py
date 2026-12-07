@@ -70,10 +70,3 @@ def fingerprint_to_bitstring(fingerprint):
     """
 
     return fingerprint.ToBitString()
-
-
-def bitstring_to_fingerprint(bitstring):  # is it used anywhere? todo
-    """
-    Reconstruct RDKit fingerprint from PostgreSQL BIT.
-    """
-    return DataStructs.CreateFromBitString(bitstring)

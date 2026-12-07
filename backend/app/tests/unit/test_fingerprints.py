@@ -1,8 +1,6 @@
 import pytest
-from rdkit import DataStructs
 
 from src.rag.morgan_fingerprint_helper import (
-    bitstring_to_fingerprint,
     fingerprint_to_bitstring,
     generate_morgan_fingerprint,
     get_canonical_smiles,
@@ -61,14 +59,10 @@ def test_morgan_fingerprint_captures_radius_two_neighbourhoods() -> None:
     assert fingerprint_to_bitstring(fp_butanol) != fingerprint_to_bitstring(fp_pentanol)
 
 
-def test_morgan_fingerprint_bitstring_format_equivalence_and_round_trip() -> None:
-    fp_cco = generate_morgan_fingerprint("CCO")
-    bits_cco = fingerprint_to_bitstring(fp_cco)
+def test_morgan_fingerprint_bitstring_format_equivalence() -> None:
+    bits_cco = fingerprint_to_bitstring(generate_morgan_fingerprint("CCO"))
     bits_occ = fingerprint_to_bitstring(generate_morgan_fingerprint("OCC"))
-    reconstructed = bitstring_to_fingerprint(bits_cco)
 
     assert len(bits_cco) == 2048
     assert set(bits_cco) <= {"0", "1"}
     assert bits_cco == bits_occ
-    assert fingerprint_to_bitstring(reconstructed) == bits_cco
-    assert DataStructs.TanimotoSimilarity(fp_cco, reconstructed) == 1.0
