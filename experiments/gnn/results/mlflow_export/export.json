@@ -1,0 +1,35 @@
+{
+  "store": "experiments/gnn/mlflow.db",
+  "exported_at": "2026-12-13T15:32:52.336Z",
+  "n_experiments": 6,
+  "n_runs": 418,
+  "n_metric_points": 415280,
+  "metric_history": true,
+  "metric_history_file": "metric_history.csv.gz",
+  "experiments": {
+    "gnn_multitask": {
+      "file": "01_gnn-multitask_runs.csv",
+      "runs": 185
+    },
+    "gnn_chemprop_scratch": {
+      "file": "02_gnn-chemprop-scratch_runs.csv",
+      "runs": 19
+    },
+    "gnn_molclr": {
+      "file": "03_gnn-molclr_runs.csv",
+      "runs": 82
+    },
+    "gnn_chemeleon_scratch": {
+      "file": "04_gnn-chemeleon-scratch_runs.csv",
+      "runs": 21
+    },
+    "gnn_contextpred": {
+      "file": "05_gnn-contextpred_runs.csv",
+      "runs": 42
+    },
+    "gnn_snap_gin": {
+      "file": "06_gnn-snap-gin_runs.csv",
+      "runs": 69
+    }
+  }
+}
