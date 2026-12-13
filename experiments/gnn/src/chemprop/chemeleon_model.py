@@ -19,6 +19,8 @@ from chemprop.nn import (
     NormAggregation,
 )
 
+from src.heads import StandardMLPHead, TaskGroupBranchedHead
+
 CHEMELEON_ZENODO_URL = "https://zenodo.org/records/15460715/files/chemeleon_mp.pt"
 DEFAULT_CHEMELEON_PATH = Path.home() / ".chemprop" / "chemeleon_mp.pt"
 DEFAULT_CHEMELEON_HYPERPARAMS: dict[str, object] = {
@@ -69,105 +71,6 @@ def ensure_chemeleon_checkpoint(checkpoint_path: str | Path | None = None) -> Pa
         raise
 
     return mp_path
-
-
-def _linear_block(in_dim: int, out_dim: int, dropout: float, norm_act: str) -> nn.Sequential:
-    if norm_act == "relu":
-        return nn.Sequential(
-            nn.Linear(in_dim, out_dim),
-            nn.ReLU(),
-            nn.Dropout(dropout),
-        )
-    if norm_act == "ln_silu":
-        return nn.Sequential(
-            nn.Linear(in_dim, out_dim),
-            nn.LayerNorm(out_dim),
-            nn.SiLU(),
-            nn.Dropout(dropout),
-        )
-    raise ValueError(f"Unsupported head_norm_act '{norm_act}'. Choose 'relu' or 'ln_silu'.")
-
-
-class StandardNormActMLP(nn.Module):
-    """Multi-layer FFN head with LayerNorm + SiLU blocks (`mol_embeddings -> logits`)."""
-
-    def __init__(
-        self,
-        input_dim: int,
-        n_tasks: int,
-        hidden_dims: tuple[int, ...],
-        dropout: float,
-        norm_act: str = "ln_silu",
-    ) -> None:
-        super().__init__()
-        layers: list[nn.Module] = []
-        prev = input_dim
-        for hdim in hidden_dims:
-            layers.append(_linear_block(prev, hdim, dropout=dropout, norm_act=norm_act))
-            prev = hdim
-        layers.append(nn.Linear(prev, n_tasks))
-        self.net = nn.Sequential(*layers)
-
-    def forward(self, x: torch.Tensor) -> torch.Tensor:
-        return self.net(x)
-
-
-class TaskGroupBranchedMLP(nn.Module):
-    """
-    Shared trunk (`2048 -> trunk_dim`) splitting into three specialized task-group branches
-    matching `ALL_TASKS = TOX_21_TASKS (12) + CYP450_TASKS (5) + HERG_TASKS (1)`.
-    """
-
-    def __init__(
-        self,
-        input_dim: int,
-        n_tasks: int = 18,
-        trunk_dim: int = 1024,
-        branch_dim: int = 512,
-        dropout: float = 0.3,
-        branch_dropouts: Sequence[float] | None = None,
-        norm_act: str = "relu",
-        group_sizes: tuple[int, ...] = (12, 5, 1),
-    ) -> None:
-        super().__init__()
-        if sum(group_sizes) != n_tasks:
-            raise ValueError(
-                f"TaskGroupBranchedMLP group_sizes {group_sizes} sum to {sum(group_sizes)}, "
-                f"expected n_tasks={n_tasks}."
-            )
-        if branch_dropouts is not None and len(branch_dropouts) != len(group_sizes):
-            raise ValueError(
-                f"branch_dropouts length {len(branch_dropouts)} must match group_sizes {group_sizes}."
-            )
-        self.trunk = _linear_block(input_dim, trunk_dim, dropout=dropout, norm_act=norm_act)
-        herg_dim = max(branch_dim // 2, 128)
-        branch_dims = (branch_dim, branch_dim, herg_dim)
-        self.branches = nn.ModuleList(
-            [
-                nn.Sequential(
-                    *(
-                        list(
-                            _linear_block(
-                                trunk_dim,
-                                b_dim,
-                                dropout=(
-                                    float(branch_dropouts[idx])
-                                    if branch_dropouts is not None
-                                    else dropout
-                                ),
-                                norm_act=norm_act,
-                            ).children()
-                        )
-                        + [nn.Linear(b_dim, out_tasks)]
-                    )
-                )
-                for idx, (out_tasks, b_dim) in enumerate(zip(group_sizes, branch_dims))
-            ]
-        )
-
-    def forward(self, x: torch.Tensor) -> torch.Tensor:
-        h = self.trunk(x)
-        return torch.cat([branch(h) for branch in self.branches], dim=-1)
 
 
 class CheMeleonModel(nn.Module):
@@ -231,7 +134,7 @@ class CheMeleonModel(nn.Module):
             else:
                 trunk_dim = int(hidden_dim_arg) if isinstance(hidden_dim_arg, int) else 1024
                 branch_dim = max(trunk_dim // 2, 128)
-            ffn.ffn = TaskGroupBranchedMLP(
+            ffn.ffn = TaskGroupBranchedHead(
                 input_dim=mp.output_dim,
                 n_tasks=n_tasks,
                 trunk_dim=trunk_dim,
@@ -239,6 +142,7 @@ class CheMeleonModel(nn.Module):
                 dropout=dropout,
                 branch_dropouts=branch_dropouts,
                 norm_act=head_norm_act,
+                min_herg_dim=128,
             )
         elif head_type == "standard":
             if head_norm_act != "relu":
@@ -247,7 +151,7 @@ class CheMeleonModel(nn.Module):
                     if isinstance(hidden_dim_arg, tuple)
                     else (int(hidden_dim_arg),) * n_layers_arg
                 )
-                ffn.ffn = StandardNormActMLP(
+                ffn.ffn = StandardMLPHead(
                     input_dim=mp.output_dim,
                     n_tasks=n_tasks,
                     hidden_dims=hdims,
