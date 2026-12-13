@@ -1,0 +1,1662 @@
+{
+  "eval_counts": {
+    "champion_pairs": 5280,
+    "unique_champion_molecules": 3090,
+    "shared_stability_pairs": 4439,
+    "unique_shared_molecules": 2689
+  },
+  "faithfulness_subgraph_decile_macro": [
+    {
+      "method": "atom_occlusion",
+      "del_auc": 0.1204,
+      "ins_auc": 0.5046
+    },
+    {
+      "method": "input_ig",
+      "del_auc": 0.1427,
+      "ins_auc": 0.3738
+    },
+    {
+      "method": "input_ig_mean",
+      "del_auc": 0.1049,
+      "ins_auc": 0.5049
+    },
+    {
+      "method": "input_x_grad",
+      "del_auc": 0.157,
+      "ins_auc": 0.3384
+    },
+    {
+      "method": "post_mp_ig",
+      "del_auc": 0.1748,
+      "ins_auc": 0.3461
+    },
+    {
+      "method": "post_mp_ig_mean",
+      "del_auc": 0.1783,
+      "ins_auc": 0.3372
+    },
+    {
+      "method": "random",
+      "del_auc": 0.2279,
+      "ins_auc": 0.2246
+    },
+    {
+      "method": "sme",
+      "del_auc": 0.175,
+      "ins_auc": 0.4743
+    }
+  ],
+  "faithfulness_subgraph_decile_by_group": [
+    {
+      "task_group": "CYP450",
+      "method": "atom_occlusion",
+      "del_auc": 0.2427,
+      "ins_auc": 0.5746
+    },
+    {
+      "task_group": "CYP450",
+      "method": "input_ig",
+      "del_auc": 0.2763,
+      "ins_auc": 0.5001
+    },
+    {
+      "task_group": "CYP450",
+      "method": "input_ig_mean",
+      "del_auc": 0.2112,
+      "ins_auc": 0.5993
+    },
+    {
+      "task_group": "CYP450",
+      "method": "input_x_grad",
+      "del_auc": 0.2853,
+      "ins_auc": 0.4791
+    },
+    {
+      "task_group": "CYP450",
+      "method": "post_mp_ig",
+      "del_auc": 0.3028,
+      "ins_auc": 0.4614
+    },
+    {
+      "task_group": "CYP450",
+      "method": "post_mp_ig_mean",
+      "del_auc": 0.3032,
+      "ins_auc": 0.4587
+    },
+    {
+      "task_group": "CYP450",
+      "method": "random",
+      "del_auc": 0.3744,
+      "ins_auc": 0.3769
+    },
+    {
+      "task_group": "CYP450",
+      "method": "sme",
+      "del_auc": 0.2962,
+      "ins_auc": 0.5535
+    },
+    {
+      "task_group": "Tox21",
+      "method": "atom_occlusion",
+      "del_auc": 0.0666,
+      "ins_auc": 0.4656
+    },
+    {
+      "task_group": "Tox21",
+      "method": "input_ig",
+      "del_auc": 0.0836,
+      "ins_auc": 0.3141
+    },
+    {
+      "task_group": "Tox21",
+      "method": "input_ig_mean",
+      "del_auc": 0.0587,
+      "ins_auc": 0.4572
+    },
+    {
+      "task_group": "Tox21",
+      "method": "input_x_grad",
+      "del_auc": 0.0994,
+      "ins_auc": 0.274
+    },
+    {
+      "task_group": "Tox21",
+      "method": "post_mp_ig",
+      "del_auc": 0.1146,
+      "ins_auc": 0.293
+    },
+    {
+      "task_group": "Tox21",
+      "method": "post_mp_ig_mean",
+      "del_auc": 0.1199,
+      "ins_auc": 0.2805
+    },
+    {
+      "task_group": "Tox21",
+      "method": "random",
+      "del_auc": 0.1615,
+      "ins_auc": 0.155
+    },
+    {
+      "task_group": "Tox21",
+      "method": "sme",
+      "del_auc": 0.1207,
+      "ins_auc": 0.4308
+    },
+    {
+      "task_group": "hERG",
+      "method": "atom_occlusion",
+      "del_auc": 0.1539,
+      "ins_auc": 0.6232
+    },
+    {
+      "task_group": "hERG",
+      "method": "input_ig",
+      "del_auc": 0.1835,
+      "ins_auc": 0.4584
+    },
+    {
+      "task_group": "hERG",
+      "method": "input_ig_mean",
+      "del_auc": 0.1269,
+      "ins_auc": 0.6059
+    },
+    {
+      "task_group": "hERG",
+      "method": "input_x_grad",
+      "del_auc": 0.2069,
+      "ins_auc": 0.4081
+    },
+    {
+      "task_group": "hERG",
+      "method": "post_mp_ig",
+      "del_auc": 0.2578,
+      "ins_auc": 0.4072
+    },
+    {
+      "task_group": "hERG",
+      "method": "post_mp_ig_mean",
+      "del_auc": 0.2537,
+      "ins_auc": 0.4106
+    },
+    {
+      "task_group": "hERG",
+      "method": "random",
+      "del_auc": 0.2914,
+      "ins_auc": 0.2983
+    },
+    {
+      "task_group": "hERG",
+      "method": "sme",
+      "del_auc": 0.2217,
+      "ins_auc": 0.6004
+    }
+  ],
+  "faithfulness_subgraph_decile_by_task": [
+    {
+      "task": "CYP1A2_Veith",
+      "task_group": "CYP450",
+      "method": "atom_occlusion",
+      "del_auc": 0.362,
+      "ins_auc": 0.6956
+    },
+    {
+      "task": "CYP1A2_Veith",
+      "task_group": "CYP450",
+      "method": "input_ig",
+      "del_auc": 0.4429,
+      "ins_auc": 0.6566
+    },
+    {
+      "task": "CYP1A2_Veith",
+      "task_group": "CYP450",
+      "method": "input_ig_mean",
+      "del_auc": 0.2846,
+      "ins_auc": 0.7786
+    },
+    {
+      "task": "CYP1A2_Veith",
+      "task_group": "CYP450",
+      "method": "input_x_grad",
+      "del_auc": 0.4508,
+      "ins_auc": 0.644
+    },
+    {
+      "task": "CYP1A2_Veith",
+      "task_group": "CYP450",
+      "method": "post_mp_ig",
+      "del_auc": 0.4015,
+      "ins_auc": 0.6934
+    },
+    {
+      "task": "CYP1A2_Veith",
+      "task_group": "CYP450",
+      "method": "post_mp_ig_mean",
+      "del_auc": 0.403,
+      "ins_auc": 0.6886
+    },
+    {
+      "task": "CYP1A2_Veith",
+      "task_group": "CYP450",
+      "method": "random",
+      "del_auc": 0.546,
+      "ins_auc": 0.5533
+    },
+    {
+      "task": "CYP1A2_Veith",
+      "task_group": "CYP450",
+      "method": "sme",
+      "del_auc": 0.4413,
+      "ins_auc": 0.7624
+    },
+    {
+      "task": "CYP2C19_Veith",
+      "task_group": "CYP450",
+      "method": "atom_occlusion",
+      "del_auc": 0.2754,
+      "ins_auc": 0.5423
+    },
+    {
+      "task": "CYP2C19_Veith",
+      "task_group": "CYP450",
+      "method": "input_ig",
+      "del_auc": 0.3137,
+      "ins_auc": 0.4629
+    },
+    {
+      "task": "CYP2C19_Veith",
+      "task_group": "CYP450",
+      "method": "input_ig_mean",
+      "del_auc": 0.2598,
+      "ins_auc": 0.5812
+    },
+    {
+      "task": "CYP2C19_Veith",
+      "task_group": "CYP450",
+      "method": "input_x_grad",
+      "del_auc": 0.3151,
+      "ins_auc": 0.4557
+    },
+    {
+      "task": "CYP2C19_Veith",
+      "task_group": "CYP450",
+      "method": "post_mp_ig",
+      "del_auc": 0.3307,
+      "ins_auc": 0.4638
+    },
+    {
+      "task": "CYP2C19_Veith",
+      "task_group": "CYP450",
+      "method": "post_mp_ig_mean",
+      "del_auc": 0.3229,
+      "ins_auc": 0.4781
+    },
+    {
+      "task": "CYP2C19_Veith",
+      "task_group": "CYP450",
+      "method": "random",
+      "del_auc": 0.386,
+      "ins_auc": 0.3842
+    },
+    {
+      "task": "CYP2C19_Veith",
+      "task_group": "CYP450",
+      "method": "sme",
+      "del_auc": 0.3318,
+      "ins_auc": 0.5545
+    },
+    {
+      "task": "CYP2C9_Veith",
+      "task_group": "CYP450",
+      "method": "atom_occlusion",
+      "del_auc": 0.2006,
+      "ins_auc": 0.5146
+    },
+    {
+      "task": "CYP2C9_Veith",
+      "task_group": "CYP450",
+      "method": "input_ig",
+      "del_auc": 0.2189,
+      "ins_auc": 0.4306
+    },
+    {
+      "task": "CYP2C9_Veith",
+      "task_group": "CYP450",
+      "method": "input_ig_mean",
+      "del_auc": 0.1842,
+      "ins_auc": 0.5147
+    },
+    {
+      "task": "CYP2C9_Veith",
+      "task_group": "CYP450",
+      "method": "input_x_grad",
+      "del_auc": 0.2306,
+      "ins_auc": 0.4149
+    },
+    {
+      "task": "CYP2C9_Veith",
+      "task_group": "CYP450",
+      "method": "post_mp_ig",
+      "del_auc": 0.2838,
+      "ins_auc": 0.3762
+    },
+    {
+      "task": "CYP2C9_Veith",
+      "task_group": "CYP450",
+      "method": "post_mp_ig_mean",
+      "del_auc": 0.2837,
+      "ins_auc": 0.3694
+    },
+    {
+      "task": "CYP2C9_Veith",
+      "task_group": "CYP450",
+      "method": "random",
+      "del_auc": 0.3117,
+      "ins_auc": 0.3193
+    },
+    {
+      "task": "CYP2C9_Veith",
+      "task_group": "CYP450",
+      "method": "sme",
+      "del_auc": 0.2409,
+      "ins_auc": 0.4703
+    },
+    {
+      "task": "CYP2D6_Veith",
+      "task_group": "CYP450",
+      "method": "atom_occlusion",
+      "del_auc": 0.278,
+      "ins_auc": 0.5948
+    },
+    {
+      "task": "CYP2D6_Veith",
+      "task_group": "CYP450",
+      "method": "input_ig",
+      "del_auc": 0.3058,
+      "ins_auc": 0.5553
+    },
+    {
+      "task": "CYP2D6_Veith",
+      "task_group": "CYP450",
+      "method": "input_ig_mean",
+      "del_auc": 0.2421,
+      "ins_auc": 0.634
+    },
+    {
+      "task": "CYP2D6_Veith",
+      "task_group": "CYP450",
+      "method": "input_x_grad",
+      "del_auc": 0.3163,
+      "ins_auc": 0.539
+    },
+    {
+      "task": "CYP2D6_Veith",
+      "task_group": "CYP450",
+      "method": "post_mp_ig",
+      "del_auc": 0.3036,
+      "ins_auc": 0.5072
+    },
+    {
+      "task": "CYP2D6_Veith",
+      "task_group": "CYP450",
+      "method": "post_mp_ig_mean",
+      "del_auc": 0.2987,
+      "ins_auc": 0.5096
+    },
+    {
+      "task": "CYP2D6_Veith",
+      "task_group": "CYP450",
+      "method": "random",
+      "del_auc": 0.4306,
+      "ins_auc": 0.4288
+    },
+    {
+      "task": "CYP2D6_Veith",
+      "task_group": "CYP450",
+      "method": "sme",
+      "del_auc": 0.3106,
+      "ins_auc": 0.5226
+    },
+    {
+      "task": "CYP3A4_Veith",
+      "task_group": "CYP450",
+      "method": "atom_occlusion",
+      "del_auc": 0.0974,
+      "ins_auc": 0.5257
+    },
+    {
+      "task": "CYP3A4_Veith",
+      "task_group": "CYP450",
+      "method": "input_ig",
+      "del_auc": 0.1002,
+      "ins_auc": 0.3953
+    },
+    {
+      "task": "CYP3A4_Veith",
+      "task_group": "CYP450",
+      "method": "input_ig_mean",
+      "del_auc": 0.0854,
+      "ins_auc": 0.4881
+    },
+    {
+      "task": "CYP3A4_Veith",
+      "task_group": "CYP450",
+      "method": "input_x_grad",
+      "del_auc": 0.1136,
+      "ins_auc": 0.342
+    },
+    {
+      "task": "CYP3A4_Veith",
+      "task_group": "CYP450",
+      "method": "post_mp_ig",
+      "del_auc": 0.1943,
+      "ins_auc": 0.2663
+    },
+    {
+      "task": "CYP3A4_Veith",
+      "task_group": "CYP450",
+      "method": "post_mp_ig_mean",
+      "del_auc": 0.2078,
+      "ins_auc": 0.2481
+    },
+    {
+      "task": "CYP3A4_Veith",
+      "task_group": "CYP450",
+      "method": "random",
+      "del_auc": 0.1979,
+      "ins_auc": 0.1987
+    },
+    {
+      "task": "CYP3A4_Veith",
+      "task_group": "CYP450",
+      "method": "sme",
+      "del_auc": 0.1562,
+      "ins_auc": 0.4577
+    },
+    {
+      "task": "NR-AR",
+      "task_group": "Tox21",
+      "method": "atom_occlusion",
+      "del_auc": 0.0717,
+      "ins_auc": 0.5839
+    },
+    {
+      "task": "NR-AR",
+      "task_group": "Tox21",
+      "method": "input_ig",
+      "del_auc": 0.0824,
+      "ins_auc": 0.3149
+    },
+    {
+      "task": "NR-AR",
+      "task_group": "Tox21",
+      "method": "input_ig_mean",
+      "del_auc": 0.0651,
+      "ins_auc": 0.552
+    },
+    {
+      "task": "NR-AR",
+      "task_group": "Tox21",
+      "method": "input_x_grad",
+      "del_auc": 0.0813,
+      "ins_auc": 0.3318
+    },
+    {
+      "task": "NR-AR",
+      "task_group": "Tox21",
+      "method": "post_mp_ig",
+      "del_auc": 0.1332,
+      "ins_auc": 0.2741
+    },
+    {
+      "task": "NR-AR",
+      "task_group": "Tox21",
+      "method": "post_mp_ig_mean",
+      "del_auc": 0.1304,
+      "ins_auc": 0.2653
+    },
+    {
+      "task": "NR-AR",
+      "task_group": "Tox21",
+      "method": "random",
+      "del_auc": 0.1579,
+      "ins_auc": 0.1388
+    },
+    {
+      "task": "NR-AR",
+      "task_group": "Tox21",
+      "method": "sme",
+      "del_auc": 0.1774,
+      "ins_auc": 0.4785
+    },
+    {
+      "task": "NR-AR-LBD",
+      "task_group": "Tox21",
+      "method": "atom_occlusion",
+      "del_auc": 0.0501,
+      "ins_auc": 0.4142
+    },
+    {
+      "task": "NR-AR-LBD",
+      "task_group": "Tox21",
+      "method": "input_ig",
+      "del_auc": 0.0634,
+      "ins_auc": 0.1911
+    },
+    {
+      "task": "NR-AR-LBD",
+      "task_group": "Tox21",
+      "method": "input_ig_mean",
+      "del_auc": 0.047,
+      "ins_auc": 0.4176
+    },
+    {
+      "task": "NR-AR-LBD",
+      "task_group": "Tox21",
+      "method": "input_x_grad",
+      "del_auc": 0.0626,
+      "ins_auc": 0.2243
+    },
+    {
+      "task": "NR-AR-LBD",
+      "task_group": "Tox21",
+      "method": "post_mp_ig",
+      "del_auc": 0.0917,
+      "ins_auc": 0.1518
+    },
+    {
+      "task": "NR-AR-LBD",
+      "task_group": "Tox21",
+      "method": "post_mp_ig_mean",
+      "del_auc": 0.0912,
+      "ins_auc": 0.1567
+    },
+    {
+      "task": "NR-AR-LBD",
+      "task_group": "Tox21",
+      "method": "random",
+      "del_auc": 0.1027,
+      "ins_auc": 0.1232
+    },
+    {
+      "task": "NR-AR-LBD",
+      "task_group": "Tox21",
+      "method": "sme",
+      "del_auc": 0.1291,
+      "ins_auc": 0.3624
+    },
+    {
+      "task": "NR-AhR",
+      "task_group": "Tox21",
+      "method": "atom_occlusion",
+      "del_auc": 0.0937,
+      "ins_auc": 0.5784
+    },
+    {
+      "task": "NR-AhR",
+      "task_group": "Tox21",
+      "method": "input_ig",
+      "del_auc": 0.1204,
+      "ins_auc": 0.4962
+    },
+    {
+      "task": "NR-AhR",
+      "task_group": "Tox21",
+      "method": "input_ig_mean",
+      "del_auc": 0.085,
+      "ins_auc": 0.602
+    },
+    {
+      "task": "NR-AhR",
+      "task_group": "Tox21",
+      "method": "input_x_grad",
+      "del_auc": 0.1432,
+      "ins_auc": 0.4328
+    },
+    {
+      "task": "NR-AhR",
+      "task_group": "Tox21",
+      "method": "post_mp_ig",
+      "del_auc": 0.1843,
+      "ins_auc": 0.4035
+    },
+    {
+      "task": "NR-AhR",
+      "task_group": "Tox21",
+      "method": "post_mp_ig_mean",
+      "del_auc": 0.1795,
+      "ins_auc": 0.4108
+    },
+    {
+      "task": "NR-AhR",
+      "task_group": "Tox21",
+      "method": "random",
+      "del_auc": 0.2344,
+      "ins_auc": 0.2214
+    },
+    {
+      "task": "NR-AhR",
+      "task_group": "Tox21",
+      "method": "sme",
+      "del_auc": 0.1477,
+      "ins_auc": 0.5949
+    },
+    {
+      "task": "NR-Aromatase",
+      "task_group": "Tox21",
+      "method": "atom_occlusion",
+      "del_auc": 0.05,
+      "ins_auc": 0.3938
+    },
+    {
+      "task": "NR-Aromatase",
+      "task_group": "Tox21",
+      "method": "input_ig",
+      "del_auc": 0.0535,
+      "ins_auc": 0.2185
+    },
+    {
+      "task": "NR-Aromatase",
+      "task_group": "Tox21",
+      "method": "input_ig_mean",
+      "del_auc": 0.0498,
+      "ins_auc": 0.3434
+    },
+    {
+      "task": "NR-Aromatase",
+      "task_group": "Tox21",
+      "method": "input_x_grad",
+      "del_auc": 0.0658,
+      "ins_auc": 0.1885
+    },
+    {
+      "task": "NR-Aromatase",
+      "task_group": "Tox21",
+      "method": "post_mp_ig",
+      "del_auc": 0.1,
+      "ins_auc": 0.2081
+    },
+    {
+      "task": "NR-Aromatase",
+      "task_group": "Tox21",
+      "method": "post_mp_ig_mean",
+      "del_auc": 0.1106,
+      "ins_auc": 0.1962
+    },
+    {
+      "task": "NR-Aromatase",
+      "task_group": "Tox21",
+      "method": "random",
+      "del_auc": 0.1134,
+      "ins_auc": 0.1128
+    },
+    {
+      "task": "NR-Aromatase",
+      "task_group": "Tox21",
+      "method": "sme",
+      "del_auc": 0.1179,
+      "ins_auc": 0.319
+    },
+    {
+      "task": "NR-ER",
+      "task_group": "Tox21",
+      "method": "atom_occlusion",
+      "del_auc": 0.1134,
+      "ins_auc": 0.5097
+    },
+    {
+      "task": "NR-ER",
+      "task_group": "Tox21",
+      "method": "input_ig",
+      "del_auc": 0.1531,
+      "ins_auc": 0.3203
+    },
+    {
+      "task": "NR-ER",
+      "task_group": "Tox21",
+      "method": "input_ig_mean",
+      "del_auc": 0.1016,
+      "ins_auc": 0.4896
+    },
+    {
+      "task": "NR-ER",
+      "task_group": "Tox21",
+      "method": "input_x_grad",
+      "del_auc": 0.1697,
+      "ins_auc": 0.2895
+    },
+    {
+      "task": "NR-ER",
+      "task_group": "Tox21",
+      "method": "post_mp_ig",
+      "del_auc": 0.1651,
+      "ins_auc": 0.399
+    },
+    {
+      "task": "NR-ER",
+      "task_group": "Tox21",
+      "method": "post_mp_ig_mean",
+      "del_auc": 0.1595,
+      "ins_auc": 0.3986
+    },
+    {
+      "task": "NR-ER",
+      "task_group": "Tox21",
+      "method": "random",
+      "del_auc": 0.2113,
+      "ins_auc": 0.2155
+    },
+    {
+      "task": "NR-ER",
+      "task_group": "Tox21",
+      "method": "sme",
+      "del_auc": 0.1749,
+      "ins_auc": 0.5074
+    },
+    {
+      "task": "NR-ER-LBD",
+      "task_group": "Tox21",
+      "method": "atom_occlusion",
+      "del_auc": 0.0532,
+      "ins_auc": 0.4548
+    },
+    {
+      "task": "NR-ER-LBD",
+      "task_group": "Tox21",
+      "method": "input_ig",
+      "del_auc": 0.0796,
+      "ins_auc": 0.2161
+    },
+    {
+      "task": "NR-ER-LBD",
+      "task_group": "Tox21",
+      "method": "input_ig_mean",
+      "del_auc": 0.0518,
+      "ins_auc": 0.388
+    },
+    {
+      "task": "NR-ER-LBD",
+      "task_group": "Tox21",
+      "method": "input_x_grad",
+      "del_auc": 0.0839,
+      "ins_auc": 0.2045
+    },
+    {
+      "task": "NR-ER-LBD",
+      "task_group": "Tox21",
+      "method": "post_mp_ig",
+      "del_auc": 0.078,
+      "ins_auc": 0.3519
+    },
+    {
+      "task": "NR-ER-LBD",
+      "task_group": "Tox21",
+      "method": "post_mp_ig_mean",
+      "del_auc": 0.0857,
+      "ins_auc": 0.3173
+    },
+    {
+      "task": "NR-ER-LBD",
+      "task_group": "Tox21",
+      "method": "random",
+      "del_auc": 0.137,
+      "ins_auc": 0.1439
+    },
+    {
+      "task": "NR-ER-LBD",
+      "task_group": "Tox21",
+      "method": "sme",
+      "del_auc": 0.1136,
+      "ins_auc": 0.3533
+    },
+    {
+      "task": "NR-PPAR-gamma",
+      "task_group": "Tox21",
+      "method": "atom_occlusion",
+      "del_auc": 0.0685,
+      "ins_auc": 0.3107
+    },
+    {
+      "task": "NR-PPAR-gamma",
+      "task_group": "Tox21",
+      "method": "input_ig",
+      "del_auc": 0.0471,
+      "ins_auc": 0.2261
+    },
+    {
+      "task": "NR-PPAR-gamma",
+      "task_group": "Tox21",
+      "method": "input_ig_mean",
+      "del_auc": 0.0373,
+      "ins_auc": 0.3768
+    },
+    {
+      "task": "NR-PPAR-gamma",
+      "task_group": "Tox21",
+      "method": "input_x_grad",
+      "del_auc": 0.0575,
+      "ins_auc": 0.2204
+    },
+    {
+      "task": "NR-PPAR-gamma",
+      "task_group": "Tox21",
+      "method": "post_mp_ig",
+      "del_auc": 0.0706,
+      "ins_auc": 0.1906
+    },
+    {
+      "task": "NR-PPAR-gamma",
+      "task_group": "Tox21",
+      "method": "post_mp_ig_mean",
+      "del_auc": 0.0857,
+      "ins_auc": 0.1624
+    },
+    {
+      "task": "NR-PPAR-gamma",
+      "task_group": "Tox21",
+      "method": "random",
+      "del_auc": 0.145,
+      "ins_auc": 0.0907
+    },
+    {
+      "task": "NR-PPAR-gamma",
+      "task_group": "Tox21",
+      "method": "sme",
+      "del_auc": 0.0795,
+      "ins_auc": 0.2573
+    },
+    {
+      "task": "SR-ARE",
+      "task_group": "Tox21",
+      "method": "atom_occlusion",
+      "del_auc": 0.0708,
+      "ins_auc": 0.5364
+    },
+    {
+      "task": "SR-ARE",
+      "task_group": "Tox21",
+      "method": "input_ig",
+      "del_auc": 0.0938,
+      "ins_auc": 0.4127
+    },
+    {
+      "task": "SR-ARE",
+      "task_group": "Tox21",
+      "method": "input_ig_mean",
+      "del_auc": 0.0621,
+      "ins_auc": 0.5114
+    },
+    {
+      "task": "SR-ARE",
+      "task_group": "Tox21",
+      "method": "input_x_grad",
+      "del_auc": 0.1129,
+      "ins_auc": 0.3355
+    },
+    {
+      "task": "SR-ARE",
+      "task_group": "Tox21",
+      "method": "post_mp_ig",
+      "del_auc": 0.1537,
+      "ins_auc": 0.3235
+    },
+    {
+      "task": "SR-ARE",
+      "task_group": "Tox21",
+      "method": "post_mp_ig_mean",
+      "del_auc": 0.1536,
+      "ins_auc": 0.3168
+    },
+    {
+      "task": "SR-ARE",
+      "task_group": "Tox21",
+      "method": "random",
+      "del_auc": 0.199,
+      "ins_auc": 0.1779
+    },
+    {
+      "task": "SR-ARE",
+      "task_group": "Tox21",
+      "method": "sme",
+      "del_auc": 0.1313,
+      "ins_auc": 0.5129
+    },
+    {
+      "task": "SR-ATAD5",
+      "task_group": "Tox21",
+      "method": "atom_occlusion",
+      "del_auc": 0.0397,
+      "ins_auc": 0.3233
+    },
+    {
+      "task": "SR-ATAD5",
+      "task_group": "Tox21",
+      "method": "input_ig",
+      "del_auc": 0.0584,
+      "ins_auc": 0.2152
+    },
+    {
+      "task": "SR-ATAD5",
+      "task_group": "Tox21",
+      "method": "input_ig_mean",
+      "del_auc": 0.0376,
+      "ins_auc": 0.2855
+    },
+    {
+      "task": "SR-ATAD5",
+      "task_group": "Tox21",
+      "method": "input_x_grad",
+      "del_auc": 0.106,
+      "ins_auc": 0.1318
+    },
+    {
+      "task": "SR-ATAD5",
+      "task_group": "Tox21",
+      "method": "post_mp_ig",
+      "del_auc": 0.06,
+      "ins_auc": 0.2557
+    },
+    {
+      "task": "SR-ATAD5",
+      "task_group": "Tox21",
+      "method": "post_mp_ig_mean",
+      "del_auc": 0.0577,
+      "ins_auc": 0.2457
+    },
+    {
+      "task": "SR-ATAD5",
+      "task_group": "Tox21",
+      "method": "random",
+      "del_auc": 0.1044,
+      "ins_auc": 0.0947
+    },
+    {
+      "task": "SR-ATAD5",
+      "task_group": "Tox21",
+      "method": "sme",
+      "del_auc": 0.0749,
+      "ins_auc": 0.3326
+    },
+    {
+      "task": "SR-HSE",
+      "task_group": "Tox21",
+      "method": "atom_occlusion",
+      "del_auc": 0.0578,
+      "ins_auc": 0.3496
+    },
+    {
+      "task": "SR-HSE",
+      "task_group": "Tox21",
+      "method": "input_ig",
+      "del_auc": 0.0816,
+      "ins_auc": 0.2293
+    },
+    {
+      "task": "SR-HSE",
+      "task_group": "Tox21",
+      "method": "input_ig_mean",
+      "del_auc": 0.0484,
+      "ins_auc": 0.3921
+    },
+    {
+      "task": "SR-HSE",
+      "task_group": "Tox21",
+      "method": "input_x_grad",
+      "del_auc": 0.0954,
+      "ins_auc": 0.2012
+    },
+    {
+      "task": "SR-HSE",
+      "task_group": "Tox21",
+      "method": "post_mp_ig",
+      "del_auc": 0.0993,
+      "ins_auc": 0.2559
+    },
+    {
+      "task": "SR-HSE",
+      "task_group": "Tox21",
+      "method": "post_mp_ig_mean",
+      "del_auc": 0.1141,
+      "ins_auc": 0.2468
+    },
+    {
+      "task": "SR-HSE",
+      "task_group": "Tox21",
+      "method": "random",
+      "del_auc": 0.159,
+      "ins_auc": 0.1656
+    },
+    {
+      "task": "SR-HSE",
+      "task_group": "Tox21",
+      "method": "sme",
+      "del_auc": 0.0828,
+      "ins_auc": 0.3481
+    },
+    {
+      "task": "SR-MMP",
+      "task_group": "Tox21",
+      "method": "atom_occlusion",
+      "del_auc": 0.0698,
+      "ins_auc": 0.6558
+    },
+    {
+      "task": "SR-MMP",
+      "task_group": "Tox21",
+      "method": "input_ig",
+      "del_auc": 0.0915,
+      "ins_auc": 0.5333
+    },
+    {
+      "task": "SR-MMP",
+      "task_group": "Tox21",
+      "method": "input_ig_mean",
+      "del_auc": 0.066,
+      "ins_auc": 0.6479
+    },
+    {
+      "task": "SR-MMP",
+      "task_group": "Tox21",
+      "method": "input_x_grad",
+      "del_auc": 0.1075,
+      "ins_auc": 0.4401
+    },
+    {
+      "task": "SR-MMP",
+      "task_group": "Tox21",
+      "method": "post_mp_ig",
+      "del_auc": 0.1481,
+      "ins_auc": 0.3821
+    },
+    {
+      "task": "SR-MMP",
+      "task_group": "Tox21",
+      "method": "post_mp_ig_mean",
+      "del_auc": 0.1658,
+      "ins_auc": 0.3519
+    },
+    {
+      "task": "SR-MMP",
+      "task_group": "Tox21",
+      "method": "random",
+      "del_auc": 0.2303,
+      "ins_auc": 0.2232
+    },
+    {
+      "task": "SR-MMP",
+      "task_group": "Tox21",
+      "method": "sme",
+      "del_auc": 0.1286,
+      "ins_auc": 0.6214
+    },
+    {
+      "task": "SR-p53",
+      "task_group": "Tox21",
+      "method": "atom_occlusion",
+      "del_auc": 0.0603,
+      "ins_auc": 0.4766
+    },
+    {
+      "task": "SR-p53",
+      "task_group": "Tox21",
+      "method": "input_ig",
+      "del_auc": 0.0782,
+      "ins_auc": 0.3955
+    },
+    {
+      "task": "SR-p53",
+      "task_group": "Tox21",
+      "method": "input_ig_mean",
+      "del_auc": 0.0531,
+      "ins_auc": 0.4804
+    },
+    {
+      "task": "SR-p53",
+      "task_group": "Tox21",
+      "method": "input_x_grad",
+      "del_auc": 0.1069,
+      "ins_auc": 0.2871
+    },
+    {
+      "task": "SR-p53",
+      "task_group": "Tox21",
+      "method": "post_mp_ig",
+      "del_auc": 0.0917,
+      "ins_auc": 0.3194
+    },
+    {
+      "task": "SR-p53",
+      "task_group": "Tox21",
+      "method": "post_mp_ig_mean",
+      "del_auc": 0.105,
+      "ins_auc": 0.2974
+    },
+    {
+      "task": "SR-p53",
+      "task_group": "Tox21",
+      "method": "random",
+      "del_auc": 0.1436,
+      "ins_auc": 0.152
+    },
+    {
+      "task": "SR-p53",
+      "task_group": "Tox21",
+      "method": "sme",
+      "del_auc": 0.0906,
+      "ins_auc": 0.4819
+    },
+    {
+      "task": "hERG_Karim",
+      "task_group": "hERG",
+      "method": "atom_occlusion",
+      "del_auc": 0.1539,
+      "ins_auc": 0.6232
+    },
+    {
+      "task": "hERG_Karim",
+      "task_group": "hERG",
+      "method": "input_ig",
+      "del_auc": 0.1835,
+      "ins_auc": 0.4584
+    },
+    {
+      "task": "hERG_Karim",
+      "task_group": "hERG",
+      "method": "input_ig_mean",
+      "del_auc": 0.1269,
+      "ins_auc": 0.6059
+    },
+    {
+      "task": "hERG_Karim",
+      "task_group": "hERG",
+      "method": "input_x_grad",
+      "del_auc": 0.2069,
+      "ins_auc": 0.4081
+    },
+    {
+      "task": "hERG_Karim",
+      "task_group": "hERG",
+      "method": "post_mp_ig",
+      "del_auc": 0.2578,
+      "ins_auc": 0.4072
+    },
+    {
+      "task": "hERG_Karim",
+      "task_group": "hERG",
+      "method": "post_mp_ig_mean",
+      "del_auc": 0.2537,
+      "ins_auc": 0.4106
+    },
+    {
+      "task": "hERG_Karim",
+      "task_group": "hERG",
+      "method": "random",
+      "del_auc": 0.2914,
+      "ins_auc": 0.2983
+    },
+    {
+      "task": "hERG_Karim",
+      "task_group": "hERG",
+      "method": "sme",
+      "del_auc": 0.2217,
+      "ins_auc": 0.6004
+    }
+  ],
+  "faithfulness_zeroing_decile_macro": [
+    {
+      "method": "atom_occlusion",
+      "del_auc": 0.3885,
+      "ins_auc": 0.4947
+    },
+    {
+      "method": "input_ig",
+      "del_auc": 0.3891,
+      "ins_auc": 0.4798
+    },
+    {
+      "method": "input_ig_mean",
+      "del_auc": 0.3791,
+      "ins_auc": 0.4774
+    },
+    {
+      "method": "input_x_grad",
+      "del_auc": 0.3887,
+      "ins_auc": 0.4793
+    },
+    {
+      "method": "post_mp_ig",
+      "del_auc": 0.4224,
+      "ins_auc": 0.4712
+    },
+    {
+      "method": "post_mp_ig_mean",
+      "del_auc": 0.4239,
+      "ins_auc": 0.4683
+    },
+    {
+      "method": "random",
+      "del_auc": 0.4449,
+      "ins_auc": 0.4437
+    },
+    {
+      "method": "sme",
+      "del_auc": 0.4173,
+      "ins_auc": 0.5021
+    }
+  ],
+  "faithfulness_subgraph_tie_aware_macro": [
+    {
+      "method": "atom_occlusion",
+      "del_auc": 0.1076,
+      "ins_auc": 0.499
+    },
+    {
+      "method": "input_ig",
+      "del_auc": 0.1346,
+      "ins_auc": 0.3723
+    },
+    {
+      "method": "input_ig_mean",
+      "del_auc": 0.0952,
+      "ins_auc": 0.501
+    },
+    {
+      "method": "input_x_grad",
+      "del_auc": 0.1487,
+      "ins_auc": 0.3359
+    },
+    {
+      "method": "post_mp_ig",
+      "del_auc": 0.1677,
+      "ins_auc": 0.3419
+    },
+    {
+      "method": "post_mp_ig_mean",
+      "del_auc": 0.171,
+      "ins_auc": 0.3321
+    },
+    {
+      "method": "random",
+      "del_auc": 0.2215,
+      "ins_auc": 0.2199
+    },
+    {
+      "method": "sme",
+      "del_auc": 0.2296,
+      "ins_auc": 0.4883
+    }
+  ],
+  "faithfulness_zeroing_tie_aware_macro": [
+    {
+      "method": "atom_occlusion",
+      "del_auc": 0.3859,
+      "ins_auc": 0.4981
+    },
+    {
+      "method": "input_ig",
+      "del_auc": 0.3876,
+      "ins_auc": 0.4833
+    },
+    {
+      "method": "input_ig_mean",
+      "del_auc": 0.3758,
+      "ins_auc": 0.481
+    },
+    {
+      "method": "input_x_grad",
+      "del_auc": 0.3871,
+      "ins_auc": 0.4823
+    },
+    {
+      "method": "post_mp_ig",
+      "del_auc": 0.4209,
+      "ins_auc": 0.4725
+    },
+    {
+      "method": "post_mp_ig_mean",
+      "del_auc": 0.4225,
+      "ins_auc": 0.4697
+    },
+    {
+      "method": "random",
+      "del_auc": 0.4466,
+      "ins_auc": 0.4467
+    },
+    {
+      "method": "sme",
+      "del_auc": 0.4289,
+      "ins_auc": 0.485
+    }
+  ],
+  "agreement_macro": [
+    {
+      "method_a": "atom_occlusion",
+      "method_b": "random",
+      "spearman": -0.003
+    },
+    {
+      "method_a": "atom_occlusion",
+      "method_b": "sme",
+      "spearman": 0.4508
+    },
+    {
+      "method_a": "input_ig",
+      "method_b": "atom_occlusion",
+      "spearman": 0.4316
+    },
+    {
+      "method_a": "input_ig",
+      "method_b": "input_ig_mean",
+      "spearman": 0.5556
+    },
+    {
+      "method_a": "input_ig",
+      "method_b": "input_x_grad",
+      "spearman": 0.8121
+    },
+    {
+      "method_a": "input_ig",
+      "method_b": "random",
+      "spearman": 0.0034
+    },
+    {
+      "method_a": "input_ig",
+      "method_b": "sme",
+      "spearman": 0.1714
+    },
+    {
+      "method_a": "input_ig_mean",
+      "method_b": "atom_occlusion",
+      "spearman": 0.6677
+    },
+    {
+      "method_a": "input_ig_mean",
+      "method_b": "input_x_grad",
+      "spearman": 0.4365
+    },
+    {
+      "method_a": "input_ig_mean",
+      "method_b": "random",
+      "spearman": -0.0042
+    },
+    {
+      "method_a": "input_ig_mean",
+      "method_b": "sme",
+      "spearman": 0.3157
+    },
+    {
+      "method_a": "input_x_grad",
+      "method_b": "atom_occlusion",
+      "spearman": 0.3542
+    },
+    {
+      "method_a": "input_x_grad",
+      "method_b": "random",
+      "spearman": 0.0088
+    },
+    {
+      "method_a": "input_x_grad",
+      "method_b": "sme",
+      "spearman": 0.1933
+    },
+    {
+      "method_a": "post_mp_ig",
+      "method_b": "atom_occlusion",
+      "spearman": 0.3629
+    },
+    {
+      "method_a": "post_mp_ig",
+      "method_b": "input_ig",
+      "spearman": 0.1309
+    },
+    {
+      "method_a": "post_mp_ig",
+      "method_b": "input_ig_mean",
+      "spearman": 0.2804
+    },
+    {
+      "method_a": "post_mp_ig",
+      "method_b": "input_x_grad",
+      "spearman": 0.1034
+    },
+    {
+      "method_a": "post_mp_ig",
+      "method_b": "post_mp_ig_mean",
+      "spearman": 0.9224
+    },
+    {
+      "method_a": "post_mp_ig",
+      "method_b": "random",
+      "spearman": 0.0004
+    },
+    {
+      "method_a": "post_mp_ig",
+      "method_b": "sme",
+      "spearman": 0.2652
+    },
+    {
+      "method_a": "post_mp_ig_mean",
+      "method_b": "atom_occlusion",
+      "spearman": 0.3352
+    },
+    {
+      "method_a": "post_mp_ig_mean",
+      "method_b": "input_ig",
+      "spearman": 0.1257
+    },
+    {
+      "method_a": "post_mp_ig_mean",
+      "method_b": "input_ig_mean",
+      "spearman": 0.2621
+    },
+    {
+      "method_a": "post_mp_ig_mean",
+      "method_b": "input_x_grad",
+      "spearman": 0.0992
+    },
+    {
+      "method_a": "post_mp_ig_mean",
+      "method_b": "random",
+      "spearman": -0.0023
+    },
+    {
+      "method_a": "post_mp_ig_mean",
+      "method_b": "sme",
+      "spearman": 0.2571
+    },
+    {
+      "method_a": "sme",
+      "method_b": "random",
+      "spearman": 0.0006
+    }
+  ],
+  "sanity_check_macro": [
+    {
+      "stage": "full",
+      "method": "atom_occlusion",
+      "spearman_mean": 0.0798,
+      "spearman_std": 0.1264
+    },
+    {
+      "stage": "full",
+      "method": "input_ig",
+      "spearman_mean": 0.0653,
+      "spearman_std": 0.0342
+    },
+    {
+      "stage": "full",
+      "method": "input_ig_mean",
+      "spearman_mean": 0.0178,
+      "spearman_std": 0.0424
+    },
+    {
+      "stage": "full",
+      "method": "input_x_grad",
+      "spearman_mean": 0.049,
+      "spearman_std": 0.0242
+    },
+    {
+      "stage": "full",
+      "method": "post_mp_ig",
+      "spearman_mean": 0.0267,
+      "spearman_std": 0.0644
+    },
+    {
+      "stage": "full",
+      "method": "post_mp_ig_mean",
+      "spearman_mean": 0.0198,
+      "spearman_std": 0.0602
+    },
+    {
+      "stage": "full",
+      "method": "sme",
+      "spearman_mean": 0.1073,
+      "spearman_std": 0.1648
+    },
+    {
+      "stage": "head",
+      "method": "atom_occlusion",
+      "spearman_mean": 0.0056,
+      "spearman_std": 0.0429
+    },
+    {
+      "stage": "head",
+      "method": "input_ig",
+      "spearman_mean": -0.0169,
+      "spearman_std": 0.0133
+    },
+    {
+      "stage": "head",
+      "method": "input_ig_mean",
+      "spearman_mean": -0.0562,
+      "spearman_std": 0.0615
+    },
+    {
+      "stage": "head",
+      "method": "input_x_grad",
+      "spearman_mean": -0.0144,
+      "spearman_std": 0.0158
+    },
+    {
+      "stage": "head",
+      "method": "post_mp_ig",
+      "spearman_mean": -0.0097,
+      "spearman_std": 0.0228
+    },
+    {
+      "stage": "head",
+      "method": "post_mp_ig_mean",
+      "spearman_mean": -0.0038,
+      "spearman_std": 0.0405
+    },
+    {
+      "stage": "head",
+      "method": "sme",
+      "spearman_mean": -0.1248,
+      "spearman_std": 0.069
+    },
+    {
+      "stage": "head_wo",
+      "method": "atom_occlusion",
+      "spearman_mean": 0.0782,
+      "spearman_std": 0.0472
+    },
+    {
+      "stage": "head_wo",
+      "method": "input_ig",
+      "spearman_mean": 0.0185,
+      "spearman_std": 0.0171
+    },
+    {
+      "stage": "head_wo",
+      "method": "input_ig_mean",
+      "spearman_mean": 0.0637,
+      "spearman_std": 0.0145
+    },
+    {
+      "stage": "head_wo",
+      "method": "input_x_grad",
+      "spearman_mean": 0.0266,
+      "spearman_std": 0.0146
+    },
+    {
+      "stage": "head_wo",
+      "method": "post_mp_ig",
+      "spearman_mean": -0.0081,
+      "spearman_std": 0.003
+    },
+    {
+      "stage": "head_wo",
+      "method": "post_mp_ig_mean",
+      "spearman_mean": 0.002,
+      "spearman_std": 0.016
+    },
+    {
+      "stage": "head_wo",
+      "method": "sme",
+      "spearman_mean": 0.0847,
+      "spearman_std": 0.0536
+    }
+  ],
+  "stability_cross_seed_macro": [
+    {
+      "method": "atom_occlusion",
+      "spearman": 0.8952
+    },
+    {
+      "method": "input_ig",
+      "spearman": 0.6964
+    },
+    {
+      "method": "input_ig_mean",
+      "spearman": 0.8891
+    },
+    {
+      "method": "input_x_grad",
+      "spearman": 0.58
+    },
+    {
+      "method": "post_mp_ig",
+      "spearman": 0.8073
+    },
+    {
+      "method": "post_mp_ig_mean",
+      "spearman": 0.7736
+    },
+    {
+      "method": "sme",
+      "spearman": 0.927
+    }
+  ],
+  "stability_cross_fold_macro": [
+    {
+      "method": "atom_occlusion",
+      "spearman": 0.8524
+    },
+    {
+      "method": "input_ig",
+      "spearman": 0.6368
+    },
+    {
+      "method": "input_ig_mean",
+      "spearman": 0.8753
+    },
+    {
+      "method": "input_x_grad",
+      "spearman": 0.5142
+    },
+    {
+      "method": "post_mp_ig",
+      "spearman": 0.7216
+    },
+    {
+      "method": "post_mp_ig_mean",
+      "spearman": 0.7088
+    },
+    {
+      "method": "sme",
+      "spearman": 0.9002
+    }
+  ]
+}
