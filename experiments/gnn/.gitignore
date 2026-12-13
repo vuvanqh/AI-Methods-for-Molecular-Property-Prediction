@@ -13,6 +13,7 @@ gnn_data/data/
 checkpoints/
 outputs/
 *.pt
+*.pth
 *.ckpt
 *.parquet
 

@@ -1,7 +1,5 @@
 """Training settings for GNN experiments."""
 
-from __future__ import annotations
-
 from dataclasses import asdict, dataclass
 
 import torch
@@ -15,15 +13,17 @@ class GNNExperimentsSettings:
     experiment_name: str = "gnn_multitask"
     seed: int = 42
 
-    model_name: str = "chemprop"  # "chemprop" | "chemeleon" | "chemeleon_scratch"
+    model_name: str = "chemprop"  # "chemprop" | "chemeleon" | "chemeleon_scratch" | "molclr" | "molclr_scratch" | "contextpred" | "attrmask" | "edgepred" | "infomax" | "snap_scratch"
     aggregation: str = "mean"
     head_type: str = "standard"  # "standard" | "branched"
-    head_norm_act: str = "relu"  # "relu" | "ln_silu"
+    head_norm_act: str = "relu"  # "relu" | "ln_silu" | "softplus"
     ffn_hidden_dim: int | tuple[int, ...] = 300
     ffn_num_layers: int = 1
     dropout: float = 0.0
     branch_dropouts: tuple[float, ...] | None = None
     batch_norm: bool = False
+    gine_dropout: float = 0.1
+    molclr_add_hs: bool = True
     cv_fold: int | None = None  # None = fixed 70/10/20 split; 0..4 = 5-fold scaffold CV
 
     # Loss & fine-tuning settings
@@ -44,7 +44,7 @@ class GNNExperimentsSettings:
     lr_backbone: float = 3e-4
     lr_head: float = 1e-3
     weight_decay: float = 1e-5
-    lr_scheduler: str = "none"  # "none" | "plateau"
+    lr_scheduler: str = "none"  # "none" | "cosine" | "plateau"
     grad_clip_norm: float | None = None
     patience: int = 10
 

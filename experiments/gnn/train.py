@@ -1,24 +1,4 @@
-"""Multi-task Chemprop / CheMeleon GNN training script with local MLflow logging."""
-
-from __future__ import annotations
-
-# PyTDC (imported via `gnn_data.preprocess`) still imports `pkg_resources`, removed in setuptools>=82.
-try:
-    import pkg_resources  # type: ignore[import-untyped]  # noqa: F401
-except ModuleNotFoundError:
-    import importlib.metadata as _importlib_metadata
-    import importlib.resources as _importlib_resources
-    import sys as _sys
-    import types as _types
-
-    _pkg_resources = _types.ModuleType("pkg_resources")
-    _pkg_resources.get_distribution = lambda name: _types.SimpleNamespace(  # type: ignore[attr-defined]
-        version=_importlib_metadata.version(name)
-    )
-    _pkg_resources.resource_filename = lambda pkg, resource: str(  # type: ignore[attr-defined]
-        _importlib_resources.files(pkg).joinpath(resource)
-    )
-    _sys.modules["pkg_resources"] = _pkg_resources
+"""Multi-task GNN training script with local MLflow logging."""
 
 import argparse
 import copy
@@ -27,6 +7,7 @@ from pathlib import Path
 import random
 import tempfile
 import time
+from typing import Any
 
 import mlflow
 import numpy as np
@@ -45,10 +26,14 @@ from gnn_data.preprocess import (
 )
 from src.chemprop import CheMeleonModel, ChempropModel, build_chemprop_loader
 from src.config import DEVICE, GNNExperimentsSettings, settings
+from src.gine.featurizer import build_gine_loader
+from src.gine.model import GINEModel
 from src.loss import MaskedMultiTaskLoss
 from src.metrics import compute_metrics, save_predictions_csv
 
-ModelType = ChempropModel | CheMeleonModel
+ModelType = ChempropModel | CheMeleonModel | GINEModel
+SNAP_MODELS = {"contextpred", "attrmask", "edgepred", "infomax", "snap_scratch"}
+GINE_MODELS = {"molclr", "molclr_scratch", *SNAP_MODELS}
 
 
 def seed_everything(seed: int) -> None:
@@ -60,12 +45,8 @@ def seed_everything(seed: int) -> None:
         torch.cuda.manual_seed_all(seed)
 
 
-def _safe_eval_batch_size(n_samples: int, batch_size: int) -> int:
-    """
-    Pick an eval batch size that never leaves a trailing 1-molecule batch.
-    We cannot use `drop_last=True` on val/test (all molecules must be scored),
-    and a size-1 batch breaks BatchNorm1d (encountered on CV Fold 1: 6,465 % 64 == 1).
-    """
+def safe_eval_batch_size(n_samples: int, batch_size: int) -> int:
+    """Bump eval batch size if `n_samples % batch_size == 1` so Chemprop's DataLoader never drops the last molecule."""
     bs = batch_size
     while n_samples > 1 and n_samples % bs == 1:
         bs += 1
@@ -78,23 +59,27 @@ def build_loaders(
     valid_df: pd.DataFrame,
     test_df: pd.DataFrame,
 ) -> tuple[DataLoader, DataLoader, DataLoader]:
-    """Build Chemprop/CheMeleon train, validation, and test DataLoaders."""
-    if cfg.model_name not in {"chemprop", "chemeleon", "chemeleon_scratch"}:
-        raise ValueError(
-            f"Unsupported model_name '{cfg.model_name}'. "
-            "Choose 'chemprop', 'chemeleon', or 'chemeleon_scratch'."
+    """Build train, validation, and test DataLoaders matching `cfg.model_name`."""
+    if cfg.model_name in {"chemprop", "chemeleon", "chemeleon_scratch"}:
+        val_bs = safe_eval_batch_size(len(valid_df), cfg.batch_size)
+        test_bs = safe_eval_batch_size(len(test_df), cfg.batch_size)
+        return (
+            build_chemprop_loader(train_df, ALL_TASKS, batch_size=cfg.batch_size, shuffle=True),
+            build_chemprop_loader(valid_df, ALL_TASKS, batch_size=val_bs, shuffle=False),
+            build_chemprop_loader(test_df, ALL_TASKS, batch_size=test_bs, shuffle=False),
         )
-    val_bs = _safe_eval_batch_size(len(valid_df), cfg.batch_size)
-    test_bs = _safe_eval_batch_size(len(test_df), cfg.batch_size)
-    return (
-        build_chemprop_loader(train_df, ALL_TASKS, batch_size=cfg.batch_size, shuffle=True),
-        build_chemprop_loader(valid_df, ALL_TASKS, batch_size=val_bs, shuffle=False),
-        build_chemprop_loader(test_df, ALL_TASKS, batch_size=test_bs, shuffle=False),
-    )
+    if cfg.model_name in GINE_MODELS:
+        add_hs = False if cfg.model_name in SNAP_MODELS else cfg.molclr_add_hs
+        return (
+            build_gine_loader(train_df, ALL_TASKS, batch_size=cfg.batch_size, shuffle=True, add_hs=add_hs),
+            build_gine_loader(valid_df, ALL_TASKS, batch_size=256, shuffle=False, add_hs=add_hs),
+            build_gine_loader(test_df, ALL_TASKS, batch_size=256, shuffle=False, add_hs=add_hs),
+        )
+    raise ValueError(f"Unsupported model_name '{cfg.model_name}'.")
 
 
 def build_model(cfg: GNNExperimentsSettings, n_tasks: int) -> ModelType:
-    """Instantiate configured multi-task Chemprop or CheMeleon model."""
+    """Instantiate configured multi-task GNN model."""
     if cfg.model_name == "chemprop":
         return ChempropModel(n_tasks=n_tasks)
     if cfg.model_name in {"chemeleon", "chemeleon_scratch"}:
@@ -110,19 +95,46 @@ def build_model(cfg: GNNExperimentsSettings, n_tasks: int) -> ModelType:
             branch_dropouts=cfg.branch_dropouts,
             pretrained=(cfg.model_name == "chemeleon"),
         )
-    raise ValueError(
-        f"Unsupported model_name '{cfg.model_name}'. "
-        "Choose 'chemprop', 'chemeleon', or 'chemeleon_scratch'."
-    )
+    if cfg.model_name in GINE_MODELS:
+        return GINEModel(
+            n_tasks=n_tasks,
+            pretrained=(cfg.model_name not in {"molclr_scratch", "snap_scratch"}),
+            variant=(cfg.model_name if cfg.model_name in SNAP_MODELS else "molclr"),
+            gine_dropout=cfg.gine_dropout,
+            aggregation=cfg.aggregation,
+            head_type=cfg.head_type,
+            head_norm_act=cfg.head_norm_act,
+            ffn_hidden_dim=cfg.ffn_hidden_dim,
+            ffn_num_layers=cfg.ffn_num_layers,
+            dropout=cfg.dropout,
+            branch_dropouts=cfg.branch_dropouts,
+        )
+    raise ValueError(f"Unsupported model_name '{cfg.model_name}'.")
 
 
-def _set_frozen_encoder_eval(model: ModelType) -> None:
-    model.model.message_passing.eval()
-    model.model.bn.eval()
+def core_module(model: ModelType) -> nn.Module:
+    """Return inner checkpointable `nn.Module` (`MPNN` for Chemprop/CheMeleon, full model for GINE)."""
+    return model.model if isinstance(model, (ChempropModel, CheMeleonModel)) else model
 
 
-class _MaskedFocalMultiTaskLoss(nn.Module):
-    """Focal-modulated masked weighted BCE (`(1 - p_t)^gamma * weighted_bce`) for ablation studies."""
+def set_frozen_encoder_eval(model: ModelType) -> None:
+    if isinstance(model, (ChempropModel, CheMeleonModel)):
+        model.model.message_passing.eval()
+        model.model.bn.eval()
+    else:
+        model.backbone.eval()
+
+
+def forward_batch(model: ModelType, batch: Any, device: torch.device) -> torch.Tensor:
+    if hasattr(batch, "bmg"):
+        batch.bmg.to(device)
+        return model(batch.bmg)
+    batch.to(device)
+    return model(batch)
+
+
+class MaskedFocalMultiTaskLoss(nn.Module):
+    """Focal-modulated masked weighted BCE (`(1 - p_t)^gamma * weighted_bce`)."""
 
     def __init__(
         self,
@@ -152,7 +164,7 @@ class _MaskedFocalMultiTaskLoss(nn.Module):
         return (focal * bce * task_w).mean()
 
 
-def _build_criterion(cfg: GNNExperimentsSettings, meta: dict) -> nn.Module:
+def build_criterion(cfg: GNNExperimentsSettings, meta: dict) -> nn.Module:
     pos_w = dict(meta["pos_weights"])
     if cfg.pos_weight_cap is not None:
         cap = float(cfg.pos_weight_cap)
@@ -167,7 +179,7 @@ def _build_criterion(cfg: GNNExperimentsSettings, meta: dict) -> nn.Module:
         raise ValueError(f"Unsupported task_weight_mode '{cfg.task_weight_mode}'. Choose 'inv' or 'sqrt'.")
 
     if cfg.focal_gamma > 0.0:
-        return _MaskedFocalMultiTaskLoss(
+        return MaskedFocalMultiTaskLoss(
             tasks=ALL_TASKS,
             pos_weights=pos_w,
             task_weights=task_w,
@@ -201,10 +213,19 @@ def build_optimizer(model: ModelType, cfg: GNNExperimentsSettings) -> torch.opti
 def build_scheduler(
     optimizer: torch.optim.Optimizer,
     cfg: GNNExperimentsSettings,
-) -> torch.optim.lr_scheduler.ReduceLROnPlateau | None:
-    """Create optional LR scheduler ('none' or 'plateau') across parameter groups."""
+) -> torch.optim.lr_scheduler.LRScheduler | None:
+    """Create optional LR scheduler ('none', 'cosine', or 'plateau') across parameter groups."""
     if cfg.lr_scheduler == "none":
         return None
+    if cfg.lr_scheduler == "cosine":
+        total_steps = max(cfg.epochs - 1, 1)
+        min_factor = 0.01
+
+        def lr_lambda(step: int) -> float:
+            progress = min(max(step, 0) / total_steps, 1.0)
+            return min_factor + (1.0 - min_factor) * 0.5 * (1.0 + math.cos(math.pi * progress))
+
+        return torch.optim.lr_scheduler.LambdaLR(optimizer, lr_lambda=lr_lambda)
     if cfg.lr_scheduler == "plateau":
         return torch.optim.lr_scheduler.ReduceLROnPlateau(
             optimizer,
@@ -213,7 +234,9 @@ def build_scheduler(
             patience=4,
             min_lr=1e-7,
         )
-    raise ValueError(f"Unsupported lr_scheduler '{cfg.lr_scheduler}'. Choose 'none' or 'plateau'.")
+    raise ValueError(
+        f"Unsupported lr_scheduler '{cfg.lr_scheduler}'. Choose 'none', 'cosine', or 'plateau'."
+    )
 
 
 def train_one_epoch(
@@ -234,8 +257,8 @@ def train_one_epoch(
     """Run one training epoch and return mean batch training loss."""
     model.train()
     if freeze_encoder:
-        _set_frozen_encoder_eval(model)
-    core = model.model
+        set_frozen_encoder_eval(model)
+    core = core_module(model)
     losses: list[float] = []
     enc_params = (
         model.get_encoder_parameters()
@@ -244,7 +267,6 @@ def train_one_epoch(
     )
 
     for batch in loader:
-        batch.bmg.to(device)
         targets = batch.Y.to(device)
         if label_smoothing > 0.0:
             targets = torch.where(
@@ -260,7 +282,7 @@ def train_one_epoch(
             )
 
         optimizer.zero_grad()
-        logits = model(batch.bmg)
+        logits = forward_batch(model, batch, device)
         bce_loss = criterion(logits, targets)
         if l2sp_weight > 0.0 and pretrained_enc_params is not None and not freeze_encoder:
             l2sp_pen = torch.zeros((), device=device)
@@ -302,9 +324,8 @@ def evaluate(
 
     with torch.no_grad():
         for batch in loader:
-            batch.bmg.to(device)
             targets = batch.Y.to(device)
-            logits = model(batch.bmg)
+            logits = forward_batch(model, batch, device)
             loss = criterion(logits, targets)
 
             losses.append(float(loss.item()))
@@ -355,7 +376,7 @@ def log_run_artifacts(
         mlflow.log_artifact(str(metrics_csv))
 
 
-def _group_mean(per_task: dict[str, dict[str, float | str]], tasks: list[str], key: str) -> float:
+def group_mean(per_task: dict[str, dict[str, float | str]], tasks: list[str], key: str) -> float:
     return float(np.nanmean([float(per_task[t][key]) for t in tasks]))
 
 
@@ -392,7 +413,7 @@ def train(
 
     # 3. Build model, loss, optimizer, and optional LR scheduler
     model = build_model(cfg, n_tasks=len(ALL_TASKS)).to(DEVICE)
-    core = model.model
+    core = core_module(model)
     pretrained_enc_params = (
         [p.detach().clone() for p in model.get_encoder_parameters()]
         if cfg.l2sp_weight > 0.0
@@ -403,11 +424,11 @@ def train(
         if cfg.ema_decay > 0.0
         else None
     )
-    criterion = _build_criterion(cfg, meta).to(DEVICE)
+    criterion = build_criterion(cfg, meta).to(DEVICE)
     optimizer = build_optimizer(model, cfg)
     scheduler = build_scheduler(optimizer, cfg)
 
-    # 4. Training loop with early stopping & per-task best epoch tracking
+    # 4. Training loop with early stopping and per-task best epoch tracking
     run_name = run_name or (
         f"{cfg.model_name}_{cfg.optimizer}_bs{cfg.batch_size}_lr{cfg.lr_backbone:g}"
     )
@@ -462,8 +483,11 @@ def train(
             val_loss, y_true_val, y_prob_val = evaluate(model, valid_loader, criterion, DEVICE)
             val_obj, val_tasks = compute_metrics(y_true_val, y_prob_val, ALL_TASKS)
 
-            if scheduler is not None and not freeze_enc:
-                scheduler.step(val_obj)
+            if isinstance(scheduler, torch.optim.lr_scheduler.ReduceLROnPlateau):
+                if not freeze_enc:
+                    scheduler.step(val_obj)
+            elif scheduler is not None:
+                scheduler.step()
 
             step_log = {
                 "train_loss": train_loss,
@@ -510,15 +534,15 @@ def train(
         test_obj, test_tasks = compute_metrics(y_true_test, y_prob_test, ALL_TASKS)
         duration_sec = round(time.perf_counter() - t0, 2)
 
-        val_tox21_pr_auc = _group_mean(val_tasks_best, TOX_21_TASKS, "pr_auc")
-        val_cyp450_pr_auc = _group_mean(val_tasks_best, CYP450_TASKS, "pr_auc")
-        val_herg_roc_auc = _group_mean(val_tasks_best, HERG_TASKS, "roc_auc")
+        val_tox21_pr_auc = group_mean(val_tasks_best, TOX_21_TASKS, "pr_auc")
+        val_cyp450_pr_auc = group_mean(val_tasks_best, CYP450_TASKS, "pr_auc")
+        val_herg_roc_auc = group_mean(val_tasks_best, HERG_TASKS, "roc_auc")
 
-        test_tox21_pr_auc = _group_mean(test_tasks, TOX_21_TASKS, "pr_auc")
-        test_cyp450_pr_auc = _group_mean(test_tasks, CYP450_TASKS, "pr_auc")
-        test_herg_roc_auc = _group_mean(test_tasks, HERG_TASKS, "roc_auc")
-        test_mean_pr_auc = _group_mean(test_tasks, ALL_TASKS, "pr_auc")
-        test_mean_roc_auc = _group_mean(test_tasks, ALL_TASKS, "roc_auc")
+        test_tox21_pr_auc = group_mean(test_tasks, TOX_21_TASKS, "pr_auc")
+        test_cyp450_pr_auc = group_mean(test_tasks, CYP450_TASKS, "pr_auc")
+        test_herg_roc_auc = group_mean(test_tasks, HERG_TASKS, "roc_auc")
+        test_mean_pr_auc = group_mean(test_tasks, ALL_TASKS, "pr_auc")
+        test_mean_roc_auc = group_mean(test_tasks, ALL_TASKS, "roc_auc")
 
         test_log: dict[str, float] = {
             "best_epoch": float(best_epoch),
@@ -591,7 +615,18 @@ def main() -> None:
     parser.add_argument(
         "--model",
         type=str,
-        choices=["chemprop", "chemeleon", "chemeleon_scratch"],
+        choices=[
+            "chemprop",
+            "chemeleon",
+            "chemeleon_scratch",
+            "molclr",
+            "molclr_scratch",
+            "contextpred",
+            "attrmask",
+            "edgepred",
+            "infomax",
+            "snap_scratch",
+        ],
         default=None,
         help="Optional model override.",
     )
