@@ -3,6 +3,12 @@ from abc import ABC, abstractmethod
 import numpy as np
 
 
+def default_device() -> str:
+    import torch
+
+    return "cuda" if torch.cuda.is_available() else "cpu"
+
+
 class BaseEmbeddings(ABC):
     name: str
     version: str
