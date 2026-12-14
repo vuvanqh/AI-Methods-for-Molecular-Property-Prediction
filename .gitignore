@@ -271,4 +271,16 @@ mlruns/
 mlartifacts/
 
 # fine-tuned embedding checkpoints (also logged as MLflow artifacts)
-experiments/models/
+experiments/**/models/
+
+# working notes / plans (never committed)
+plans/
+
+# downloaded pretrained embedding weights
+.cache/
+
+# CSV dumps of a tracking store (scripts/export_mlflow.py); regenerable from mlflow.db
+mlflow_export/
+rag_results/
+runs_200ep/
+runs_eval/
