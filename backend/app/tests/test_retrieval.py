@@ -55,15 +55,6 @@ class FakeEmbeddings(BaseEmbeddings):
 
 
 @pytest.fixture
-def equal_weights(monkeypatch):
-    monkeypatch.setattr(
-        hybrid_retrieval,
-        "retrievalSettings",
-        SimpleNamespace(fingerprint_weight=0.5, semantic_weight=0.5),
-    )
-
-
-@pytest.fixture
 def fake_unimol(monkeypatch):
     model = MagicMock()
     model.get_repr.return_value = [[0.0] * 512]
@@ -80,28 +71,50 @@ def fake_unimol(monkeypatch):
     )
 
 
-@pytest.mark.usefixtures("equal_weights")
-def test_hybrid_sums_scores_for_molecule_found_by_both():
-    a, b, c = mol("a"), mol("b"), mol("c")
+def test_hybrid_stratifies_both_channels_deduplicates_and_tags_both():
+    a = mol("a", "c1ccccc1C")
+    b = mol("b", "c1ccccc1CC")
+    c = mol("c", "C1CCCCC1O")
+    d = mol("d", "C1CCCCC1CO")
     fingerprint = FakeRetrieval([RetrievedMolecule(a, 0.9), RetrievedMolecule(b, 0.8)])
-    semantic = FakeRetrieval([RetrievedMolecule(b, 0.7), RetrievedMolecule(c, 0.6)])
+    semantic = FakeRetrieval(
+        [
+            RetrievedMolecule(b, 0.95),  # overlaps structural top-2 -> tagged 'both'
+            RetrievedMolecule(c, 0.85),  # distinct scaffold -> semantic slot 1
+            RetrievedMolecule(d, 0.80),  # distinct scaffold -> semantic slot 2 (backfilled)
+        ]
+    )
 
-    results = HybridRetrieval(fingerprint, semantic).retrieve("CC", 3)
+    results = HybridRetrieval(fingerprint, semantic).retrieve("c1ccccc1CCC", 2)
 
-    assert [r.molecule.id for r in results] == ["b", "a", "c"]
-    assert results[0].score == pytest.approx(0.75)
+    # Interleaved: [fp1(a), sem1(c), fp2(b, both), sem2(d)] -> 2 structural + 2 distinct semantic
+    assert [r.molecule.id for r in results] == ["a", "c", "b", "d"]
+    assert [r.match_type for r in results] == ["structural", "semantic", "both", "semantic"]
+    # Overlap molecule 'b' carries both scores without halving
+    assert results[2].fingerprint_score == pytest.approx(0.8)
+    assert results[2].semantic_score == pytest.approx(0.95)
+    assert results[2].score == pytest.approx(0.95)
+    # Semantic-only hits compute exact RDKit Tanimoto against query
+    assert results[1].semantic_score == pytest.approx(0.85)
+    assert results[1].fingerprint_score is not None and 0.0 <= results[1].fingerprint_score <= 1.0
 
 
-@pytest.mark.usefixtures("equal_weights")
-def test_hybrid_fetches_three_times_top_k_and_returns_top_k():
-    molecules = [RetrievedMolecule(mol(str(i)), 1.0) for i in range(10)]
-    fingerprint = FakeRetrieval(molecules)
-    semantic = FakeRetrieval(molecules)
+def test_hybrid_prefers_distinct_scaffold_semantic_hits_with_fallback():
+    q = "c1ccccc1CCC"
+    fp1 = mol("fp1", "c1ccccc1C")  # benzene scaffold (same as query)
+    sem_same_scaf = mol("same", "c1ccccc1CCCC")  # benzene scaffold
+    sem_diff_scaf = mol("hop", "C1CCCCC1O")  # cyclohexane scaffold (scaffold hop)
+    fingerprint = FakeRetrieval([RetrievedMolecule(fp1, 0.9)])
+    semantic = FakeRetrieval(
+        [RetrievedMolecule(sem_same_scaf, 0.95), RetrievedMolecule(sem_diff_scaf, 0.80)]
+    )
 
-    results = HybridRetrieval(fingerprint, semantic).retrieve("CC", 2)
+    results = HybridRetrieval(fingerprint, semantic).retrieve(q, 1)
 
-    assert len(results) == 2
-    assert (fingerprint.requested_k, semantic.requested_k) == (6, 6)
+    assert [r.molecule.id for r in results] == ["fp1", "hop"]
+    assert results[1].match_type == "semantic"
+    assert fingerprint.requested_k == 1
+    assert semantic.requested_k >= 3
 
 
 @pytest.mark.parametrize(

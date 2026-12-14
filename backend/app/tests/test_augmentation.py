@@ -142,6 +142,27 @@ def test_screening_row_without_log_potency_is_ranked_by_its_concentration():
     assert _select([weak, screening]) == [screening, weak]
 
 
+def test_censored_lower_bound_does_not_outrank_measured_potency_on_same_target():
+    censored_inactive = replace(
+        EVIDENCE,
+        target_identifier="CHEMBL240",
+        relation=">",
+        value=100.0,
+        units="nM",
+        log_potency=None,
+    )
+    measured_active = replace(
+        EVIDENCE,
+        target_identifier="CHEMBL240",
+        relation="=",
+        value=500.0,
+        units="nM",
+        log_potency=6.3,
+    )
+
+    assert _select([censored_inactive, measured_active]) == [measured_active]
+
+
 def test_prompt_contains_predictions_atoms_and_numbered_evidence():
     gnn_data = {
         "predictions": {"hERG_Karim": True, "CYP3A4": False},
@@ -183,3 +204,54 @@ def test_an_unreachable_source_is_not_reported_as_absent():
 
     assert "- unknown: ChEMBL could not be reached" in prompt
     assert "no measured data found" not in prompt
+
+
+def test_selection_prioritizes_positive_then_tracked_endpoints_including_negatives():
+    unrelated_potent = replace(EVIDENCE, target_identifier="CHEMBL99999", log_potency=9.5)
+    cyp_inactive = replace(
+        EVIDENCE,
+        target_identifier="CHEMBL340",
+        target_name="CYP3A4",
+        value=None,
+        log_potency=None,
+        outcome="Not Active",
+    )
+    herg_active = replace(EVIDENCE, target_identifier="CHEMBL240", log_potency=6.0)
+
+    selected = _select([unrelated_potent, cyp_inactive, herg_active], positive_tasks=["CYP3A4_Veith"])
+    # Tier 0: GNN-positive CYP3A4 (even though inactive / rank 0!), Tier 1: tracked hERG, Tier 2: unrelated potent
+    assert [e.target_identifier for e in selected] == ["CHEMBL340", "CHEMBL240", "CHEMBL99999"]
+
+
+def test_prompt_splits_structural_and_semantic_sections_with_dual_scores():
+    from src.rag.augmentation.prompt_builder import order_neighbours_for_prompt
+
+    gnn_data = {
+        "predictions": {"hERG_Karim": True},
+        "probabilities": {"hERG_Karim": 0.91},
+        "atomscores": {"hERG_Karim": {"0": 0.1, "3": 0.4}},
+    }
+    molecule = {"smiles": "CCCN", "formula": "C3H9N", "molar_mass": 59.11}
+    n_struct = RetrievedMolecule(
+        SimpleNamespace(standardized_smiles="CCCCN", molecule_sources=[]),
+        score=0.88,
+        fingerprint_score=0.88,
+        semantic_score=0.92,
+        match_type="both",
+    )
+    n_sem = RetrievedMolecule(
+        SimpleNamespace(standardized_smiles="C1CCCCC1O", molecule_sources=[]),
+        score=0.84,
+        fingerprint_score=0.18,
+        semantic_score=0.84,
+        match_type="semantic",
+    )
+    ordered = order_neighbours_for_prompt([n_sem, n_struct])
+    assert [n.match_type for n in ordered] == ["both", "semantic"]
+
+    prompt = build_prompt("CCCN", molecule, gnn_data, ordered, [[], [], []], set())
+    assert "Structurally similar molecules (Morgan fingerprint):" in prompt
+    assert "Property-similar molecules (semantic embedding):" in prompt
+    assert "[1] CCCCN (Tanimoto 0.88, semantic 0.92; structural + semantic match)" in prompt
+    assert "[2] C1CCCCC1O (semantic 0.84, Tanimoto 0.18)" in prompt
+    assert "activity cliffs" in prompt and "scaffold hops" in prompt
