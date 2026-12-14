@@ -1,12 +1,22 @@
-"""Fetch ChEMBL small molecules, compute Morgan fingerprints and Uni-Mol embeddings, load them into Postgres.
+"""Fetch ChEMBL small molecules, compute Morgan fingerprints and semantic embeddings, load them into Postgres.
 
 Run from the repo root, after creating the tables once with `cd backend && uv run --project .. alembic upgrade head`:
-    uv run python -m scripts.ingest
+    uv run python -m scripts.ingestion.ingest --csv experiments/rag/data/corpus/chembl37_corpus.csv
+    uv run python -m scripts.ingestion.ingest --model chemeleon         --checkpoint experiments/rag/models/chemeleon/<slug>/model.pt --csv <corpus>
 Safe to re-run: molecules, sources and embeddings that already exist are skipped.
+
+`--model` (with `--checkpoint` for a fine-tuned backbone) picks which embedder's vectors to store.
+Each one lands under its own `embedding_model_version`, so running this once per model fills the table
+for all of them without any of them overwriting another, and `eval_retrieval --model X --checkpoint Y`
+then queries the version this wrote. Molecules, sources and fingerprints are shared and computed once;
+a second model's pass only adds embeddings.
 """
 
+import argparse
 import asyncio
+import csv
 import logging
+import math
 import time
 
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -15,8 +25,9 @@ from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
 from backend.app.src.db.models import Molecule, MoleculeEmbedding, MoleculeSource
+from backend.app.src.rag.embeddings.base_embeddings import BaseEmbeddings
 
-from .embeddings import EMBEDDING_MODEL, EMBEDDING_MODEL_VERSION, unimol_embeddings
+from .embeddings import MODELS, build_embedder
 from .fetch_molecules import fetch_molecule_pages
 from .fingerprints import morgan_fingerprint, standardize_smiles
 from .source_data_models.chembl_source import ChEMBLSource
@@ -37,7 +48,18 @@ class IngestSettings(BaseSettings):
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
 
 
-def load_page(session: Session, records: list[dict], embedding_version: str) -> dict:
+async def csv_pages(path: str, page_size: int):
+    """The corpus CSV in the shape of ChEMBL API pages, so load_page treats both sources the same."""
+    with open(path, newline="", encoding="utf-8") as f:
+        records = [
+            {"molecule_chembl_id": row["chembl_id"], "molecule_structures": {"canonical_smiles": row["smiles"]}}
+            for row in csv.DictReader(f)
+        ]
+    for start in range(0, len(records), page_size):
+        yield records[start : start + page_size]
+
+
+def load_page(session: Session, records: list[dict], embedder: BaseEmbeddings) -> dict:
     """Upsert one page of ChEMBL records; returns counts and per-step timings for the log."""
     stats = {"unparseable": 0, "new_molecules": 0, "embedded": 0, "embed_s": 0.0}
     start = time.perf_counter()
@@ -93,23 +115,23 @@ def load_page(session: Session, records: list[dict], embedding_version: str) -> 
         session.scalars(
             select(MoleculeEmbedding.molecule_id).where(
                 MoleculeEmbedding.molecule_id.in_(molecule_ids.values()),
-                MoleculeEmbedding.embedding_model == EMBEDDING_MODEL,
-                MoleculeEmbedding.embedding_model_version == embedding_version,
+                MoleculeEmbedding.embedding_model == embedder.name,
+                MoleculeEmbedding.embedding_model_version == embedder.version,
             )
         )
     )
     to_embed = [s for s, mid in molecule_ids.items() if mid not in already_embedded]
     if to_embed:
         embed_start = time.perf_counter()
-        vectors = unimol_embeddings(to_embed)
+        vectors = embedder.embedd_batch(to_embed)
         stats["embed_s"] = time.perf_counter() - embed_start
         session.execute(
             insert(MoleculeEmbedding).on_conflict_do_nothing(),
             [
                 {
                     "molecule_id": molecule_ids[s],
-                    "embedding_model": EMBEDDING_MODEL,
-                    "embedding_model_version": embedding_version,
+                    "embedding_model": embedder.name,
+                    "embedding_model_version": embedder.version,
                     "embedding": vector,
                 }
                 # strict: a length mismatch would attach embeddings to the wrong molecules
@@ -123,35 +145,70 @@ def load_page(session: Session, records: list[dict], embedding_version: str) -> 
     return stats
 
 
+def parse_args(settings: IngestSettings) -> argparse.Namespace:
+    parser = argparse.ArgumentParser(description="Load molecules with fingerprints and semantic embeddings into Postgres.")
+    parser.add_argument(
+        "--model", choices=MODELS, default="unimol",
+        help="which embedder's vectors to store; each gets its own embedding_model_version",
+    )
+    parser.add_argument("--checkpoint", help="fine-tuned backbone (experiments/rag/models/<family>/<slug>/model.pt)")
+    parser.add_argument(
+        "--pretrained",
+        help="--model gin only: the released start the checkpoint was fine-tuned from (contextpred, "
+        "supervised_contextpred, ...). Part of the stored version, so it must match the slug.",
+    )
+    parser.add_argument(
+        "--csv", help="corpus CSV with chembl_id,smiles columns (experiments/rag/build_corpus.py); "
+        "default: the first --max-molecules ids from the ChEMBL API"
+    )
+    parser.add_argument("--max-molecules", type=int, default=settings.max_molecules, help="API source only")
+    parser.add_argument("--page-size", type=int, default=settings.page_size, help="molecules per committed page")
+    return parser.parse_args()
+
+
 async def main() -> None:
     settings = IngestSettings()
+    args = parse_args(settings)
     engine = create_engine(settings.database_url)
+    embedder = build_embedder(args.model, args.checkpoint, args.pretrained)
+    if args.csv:
+        pages = csv_pages(args.csv, args.page_size)
+        with open(args.csv, encoding="utf-8") as f:
+            n_molecules = sum(1 for _ in f) - 1  # header
+        source = f"the {n_molecules} molecules of {args.csv}"
+    else:
+        pages = fetch_molecule_pages(ChEMBLSource(), args.max_molecules, args.page_size)
+        n_molecules = args.max_molecules
+        source = f"up to {args.max_molecules} ChEMBL molecules"
+    n_pages = math.ceil(n_molecules / args.page_size)
     log.info(
-        "ingesting up to %d ChEMBL molecules, %d per page, into %s (embeddings: %s/%s)",
-        settings.max_molecules,
-        settings.page_size,
+        "ingesting %s, %d per page, into %s (embeddings: %s/%s)",
+        source,
+        args.page_size,
         engine.url.render_as_string(hide_password=True),
-        EMBEDDING_MODEL,
-        EMBEDDING_MODEL_VERSION,
+        embedder.name,
+        embedder.version,
     )
     totals = {"fetched": 0, "unparseable": 0, "new_molecules": 0, "embedded": 0}
     page_no, run_start = 0, time.perf_counter()  # page_no counts completed pages
     fetch_start = run_start
     try:
         with Session(engine) as session:
-            async for page in fetch_molecule_pages(
-                ChEMBLSource(), settings.max_molecules, settings.page_size
-            ):
+            async for page in pages:
                 fetch_s = time.perf_counter() - fetch_start
-                stats = load_page(session, page, EMBEDDING_MODEL_VERSION)
+                stats = load_page(session, page, embedder)
                 for key in totals:
                     totals[key] += len(page) if key == "fetched" else stats[key]
                 total_s = stats.get("total_s", 0.0)
+                elapsed = time.perf_counter() - run_start
+                # mean time of the pages so far; pages a re-run skips are fast, so the ETA starts low and catches up
+                eta_min = elapsed / (page_no + 1) * (n_pages - page_no - 1) / 60
                 log.info(
-                    "page %d (offset %d): %d fetched, %d unparseable, %d new molecules, %d embedded"
-                    " | fetch %.1fs, prepare %.1fs, embed %.1fs, write %.1fs",
+                    "page %d/%d (offset %d): %d fetched, %d unparseable, %d new molecules, %d embedded"
+                    " | fetch %.1fs, prepare %.1fs, embed %.1fs, write %.1fs | elapsed %.0f min, ~%.0f min left",
                     page_no + 1,
-                    page_no * settings.page_size,
+                    n_pages,
+                    page_no * args.page_size,
                     len(page),
                     stats["unparseable"],
                     stats["new_molecules"],
@@ -160,6 +217,8 @@ async def main() -> None:
                     stats.get("prepare_s", 0.0),
                     stats["embed_s"],
                     total_s - stats.get("prepare_s", 0.0) - stats["embed_s"],
+                    elapsed / 60,
+                    eta_min,
                 )
                 page_no += 1
                 fetch_start = time.perf_counter()
@@ -168,7 +227,7 @@ async def main() -> None:
         log.exception(
             "failed on page %d (offset %d); earlier pages are saved, re-run to continue",
             page_no + 1,
-            page_no * settings.page_size,
+            page_no * args.page_size,
         )
         raise
     log.info(
