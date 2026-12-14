@@ -8,6 +8,7 @@ from .clients import GNNClient, LLMClient
 from .descriptors import describe_molecule
 from .rag import Retriever
 from .rag.augmentation import ClientStrategyBase, build_prompt, gather_evidence
+from .rag.augmentation.prompt_builder import order_neighbours_for_prompt
 from .rag.config import RAG_TOP_K, SOURCE_URL_TEMPLATES
 from .rag.morgan_fingerprint_helper import get_molecular_formula
 
@@ -36,7 +37,9 @@ async def predict_properties(
     )  # rejects invalid SMILES before the expensive GNN call
 
     ret = retriever.create_retriever(db)
-    results = await run_in_threadpool(ret.retrieve, smiles, RAG_TOP_K)
+    results = order_neighbours_for_prompt(
+        await run_in_threadpool(ret.retrieve, smiles, RAG_TOP_K)
+    )
 
     # the external evidence lookups take as long as the GNN, so they run side by side
     gnn_data, (evidence, unavailable) = await asyncio.gather(
