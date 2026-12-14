@@ -1,5 +1,7 @@
 """Shared lightweight stubs and response builders for gnn_xai_service unit tests."""
 
+from collections.abc import Sequence
+from types import SimpleNamespace
 from typing import Any
 
 import torch
@@ -46,6 +48,7 @@ class StubGNNPredictor(GNNPredictor):
         custom_output: dict[str, torch.Tensor] | None = None,
         exc: Exception | None = None,
     ) -> None:
+        self.device = torch.device("cpu")
         self._custom_output = custom_output
         self._exc = exc
         self.predict_call_count = 0
@@ -62,21 +65,30 @@ class StubGNNPredictor(GNNPredictor):
         if self._custom_output is not None:
             return self._custom_output
 
-        atom_embeddings = torch.tensor(
-            [[float(a.GetAtomicNum()), float(a.GetDegree())] for a in mol.GetAtoms()],
-            dtype=torch.float32,
-        )
         probabilities = torch.linspace(
             0.05, 0.95, steps=TASKS_NUMBER, dtype=torch.float32
         )
         return {
             "probabilities": probabilities,
             "predictions": (probabilities > 0.5).int(),
-            "atom_embeddings": atom_embeddings,
         }
 
-    def forward_from_embeddings(self, atom_embeddings: torch.Tensor) -> torch.Tensor:
-        return torch.zeros((1, TASKS_NUMBER), dtype=torch.float32)
+    def build_mol_graph(self, mol: Chem.Mol) -> Any:
+        atom_features = torch.tensor(
+            [[float(a.GetAtomicNum()), float(a.GetDegree())] for a in mol.GetAtoms()],
+            dtype=torch.float32,
+        )
+        return SimpleNamespace(
+            V=atom_features,
+            E=torch.zeros((0, 2), dtype=torch.float32),
+            edge_index=torch.zeros((2, 0), dtype=torch.long),
+        )
+
+    def build_batch_mol_graph(self, mol_graphs: Sequence[Any]) -> Any:
+        return SimpleNamespace(batch_size=len(mol_graphs), V=None, E=None)
+
+    def forward(self, batch_graph: Any) -> torch.Tensor:
+        return torch.zeros((batch_graph.batch_size, TASKS_NUMBER), dtype=torch.float32)
 
 
 class StubXAIExplainer(XAIExplainer):
@@ -91,21 +103,19 @@ class StubXAIExplainer(XAIExplainer):
         self._custom_scores = custom_scores
         self._exc = exc
         self.explain_call_count = 0
-        self.received_args: list[tuple[torch.Tensor, int]] = []
+        self.received_args: list[tuple[Chem.Mol, int]] = []
 
-    def explain(
-        self, atom_embeddings: torch.Tensor, num_targets: int
-    ) -> list[list[float]]:
+    def explain(self, mol: Chem.Mol, num_targets: int) -> list[list[float]]:
         self.explain_call_count += 1
-        self.received_args.append((atom_embeddings, num_targets))
+        self.received_args.append((mol, num_targets))
 
         if self._exc is not None:
             raise self._exc
         if self._custom_scores is not None:
             return self._custom_scores
 
-        atom_sums = atom_embeddings.sum(dim=-1).tolist()
+        atom_sums = [float(a.GetAtomicNum() + a.GetDegree()) for a in mol.GetAtoms()]
         return [
-            [float(val) + 0.01 * target_idx for val in atom_sums]
+            [val + 0.01 * target_idx for val in atom_sums]
             for target_idx in range(num_targets)
         ]

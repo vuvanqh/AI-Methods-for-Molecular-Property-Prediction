@@ -10,12 +10,14 @@ from fastapi import FastAPI
 from src.config import (
     BINARY_PREDICTION_THRESHOLDS,
     DEVICE,
+    IG_INTEGRATION_METHOD,
+    IG_INTERNAL_BATCH_SIZE,
     IG_STEPS,
     TASKS,
     TASKS_NUMBER,
 )
 from src.controller import gnn_router
-from src.gnn_models.chemprop import Chemprop
+from src.gnn_models.chemeleon import CheMeleon
 from src.main import lifespan
 from src.model import ErrorResponse, GNNXAIInferenceResponse
 from src.service import MolecularInferenceService
@@ -233,7 +235,7 @@ def test_controller_aborts_queued_disconnected_client_with_499_and_runs_next_rea
 
 
 def test_lifespan_wires_real_service_and_serves_requests_cleanly() -> None:
-    """Production `lifespan` boots real `Chemprop` + IG explainer, serves HTTP 200 inference, and cleans up on exit."""
+    """Production `lifespan` boots trained `CheMeleon` + input IG explainer, serves HTTP 200 inference, and cleans up on exit."""
     isolated_app = FastAPI()
     isolated_app.include_router(gnn_router, prefix="/gnn-xai")
 
@@ -243,7 +245,7 @@ def test_lifespan_wires_real_service_and_serves_requests_cleanly() -> None:
             lock = isolated_app.state.inference_lock
 
             assert isinstance(service, MolecularInferenceService)
-            assert isinstance(service.predictor, Chemprop)
+            assert isinstance(service.predictor, CheMeleon)
             assert service.predictor.n_tasks == TASKS_NUMBER
             assert service.predictor.device == DEVICE
             expected_thresholds = torch.tensor(
@@ -255,6 +257,10 @@ def test_lifespan_wires_real_service_and_serves_requests_cleanly() -> None:
             assert isinstance(service.explainer, IntegratedGradientsExplainer)
             assert service.explainer.predictor is service.predictor
             assert service.explainer.steps == IG_STEPS
+            assert service.explainer.integration_method == IG_INTEGRATION_METHOD
+            assert service.explainer.internal_batch_size == IG_INTERNAL_BATCH_SIZE
+            assert service.explainer.atom_baseline_vector is not None
+            assert service.explainer.bond_baseline_vector is not None
             assert isinstance(lock, asyncio.Lock) and not lock.locked()
 
             async with httpx.AsyncClient(
