@@ -1,224 +1,298 @@
+"""Unit tests for `CheMeleon` predictor contract, threshold boundaries, gradients, and invariant guards."""
+
+import math
+from types import SimpleNamespace
+
+import numpy as np
 import pytest
 import torch
 from rdkit import Chem
 
-from src.config import BINARY_PREDICTION_THRESHOLDS, TASKS, TASKS_NUMBER
+from src.config import (
+    BINARY_PREDICTION_THRESHOLDS,
+    CHECKPOINT_PATH,
+    TASKS,
+    TASKS_NUMBER,
+)
 from src.exceptions import ModelInferenceError
-from src.gnn_models.chemprop import Chemprop
-from src.gnn_models.gnn_interface import GNNPredictor
+from src.gnn_models.chemeleon import CheMeleon, load_train_mean_baselines
+from src.xai.gradient_utils import make_input_forward_func
 
 
 @pytest.fixture(scope="module")
-def gnn_predictor() -> GNNPredictor:
-    """Deterministically initialized `Chemprop` instance tested via the `GNNPredictor` interface."""
-    torch.manual_seed(42)
-    return Chemprop(
+def gnn_predictor() -> CheMeleon:
+    return CheMeleon(
         n_tasks=TASKS_NUMBER,
         device=torch.device("cpu"),
         thresholds=[BINARY_PREDICTION_THRESHOLDS[task] for task in TASKS],
+        checkpoint_path=CHECKPOINT_PATH,
     )
 
 
-def test_gnn_predictor_interface_cannot_be_instantiated_without_implementing_methods() -> (
-    None
-):
-    class IncompletePredictor(GNNPredictor):
-        pass
-
-    with pytest.raises(TypeError):
-        IncompletePredictor()
-
-
-def test_chemprop_implements_gnn_predictor_interface(
-    gnn_predictor: GNNPredictor,
-) -> None:
-    assert isinstance(gnn_predictor, GNNPredictor)
+@pytest.fixture
+def isolated_predictor() -> CheMeleon:
+    """Freshly initialized 18-task `CheMeleon` (no checkpoint load) for mutation/guard tests."""
+    torch.manual_seed(7)
+    return CheMeleon(
+        n_tasks=TASKS_NUMBER,
+        device=torch.device("cpu"),
+        thresholds=[0.5] * TASKS_NUMBER,
+        checkpoint_path=None,
+    )
 
 
-# =====================================================================
-# 2. GNNPredictor.predict — Behavioral Contract & Per-Task Thresholds
-# =====================================================================
+def test_binary_thresholds_cover_exact_tasks_in_unit_interval() -> None:
+    assert set(BINARY_PREDICTION_THRESHOLDS.keys()) == set(TASKS)
+    for task, threshold in BINARY_PREDICTION_THRESHOLDS.items():
+        assert isinstance(threshold, float), f"Threshold for {task} must be float"
+        assert math.isfinite(threshold), f"Threshold for {task} must be finite"
+        assert 0.0 <= threshold <= 1.0, (
+            f"Threshold for {task} out of [0, 1]: {threshold}"
+        )
+
+
+def test_train_mean_baselines_have_expected_feature_dimensions() -> None:
+    atom_mean, bond_mean = load_train_mean_baselines()
+    assert atom_mean.shape == (72,) and torch.isfinite(atom_mean).all()
+    assert bond_mean.shape == (14,) and torch.isfinite(bond_mean).all()
 
 
 @pytest.mark.parametrize(
     ("smiles", "expected_atoms"),
     [
-        ("CCO", 3),
-        ("CC(C)O", 4),
-        ("c1ccccc1", 6),
-        ("C=CC(=O)O", 5),
-        ("CC(=O)[O-]", 4),
-        ("C[C@H](O)Cl", 4),
-        ("[2H]CCO", 4),
+        ("CC", 2),
+        ("CCO.[Na+]", 4),
+        ("O=P(O)(O)c1ccc(Br)cc1", 11),
+        ("FC(F)(F)S(=O)(=O)NCC[NH3+].[Cl-]", 12),
     ],
 )
-def test_gnn_predictor_predict_returns_valid_prediction_contract(
-    gnn_predictor: GNNPredictor,
-    smiles: str,
-    expected_atoms: int,
+def test_predict_and_build_mol_graph_return_valid_contract(
+    gnn_predictor: CheMeleon, smiles: str, expected_atoms: int
 ) -> None:
     mol = Chem.MolFromSmiles(smiles)
     assert mol is not None
+    assert gnn_predictor.model.training is False
+
+    mol_graph = gnn_predictor.build_mol_graph(mol)
+    assert mol_graph.V.shape == (expected_atoms, 72)
+    assert mol_graph.E.ndim == 2 and mol_graph.E.shape[1] == 14
+    assert mol_graph.edge_index.shape == (2, mol_graph.E.shape[0])
+    assert np.isfinite(mol_graph.V).all() and np.isfinite(mol_graph.E).all()
 
     result = gnn_predictor.predict(mol)
-    assert set(result.keys()) == {"probabilities", "predictions", "atom_embeddings"}
 
-    probabilities = result["probabilities"]
-    predictions = result["predictions"]
-    atom_embeddings = result["atom_embeddings"]
-
-    configured_thresholds = torch.tensor(
+    assert set(result.keys()) == {"probabilities", "predictions"}
+    probs, preds = result["probabilities"], result["predictions"]
+    thresholds = torch.tensor(
         [BINARY_PREDICTION_THRESHOLDS[task] for task in TASKS],
-        dtype=probabilities.dtype,
-        device=probabilities.device,
+        dtype=probs.dtype,
+        device=probs.device,
     )
+    assert probs.shape == (TASKS_NUMBER,) and preds.shape == (TASKS_NUMBER,)
+    assert torch.isfinite(probs).all()
+    assert ((probs >= 0.0) & (probs <= 1.0)).all()
+    assert torch.equal(preds, (probs > thresholds).int())
 
-    assert isinstance(probabilities, torch.Tensor)
-    assert isinstance(predictions, torch.Tensor)
-    assert isinstance(atom_embeddings, torch.Tensor)
 
-    assert probabilities.shape == (TASKS_NUMBER,)
-    assert predictions.shape == (TASKS_NUMBER,)
-    assert atom_embeddings.ndim == 2
-    assert atom_embeddings.shape[0] == expected_atoms
-    assert atom_embeddings.shape[1] > 0
-
-    assert torch.isfinite(probabilities).all()
-    assert torch.isfinite(atom_embeddings).all()
-    assert ((probabilities >= 0.0) & (probabilities <= 1.0)).all()
-    assert torch.equal(
-        predictions,
-        (probabilities > configured_thresholds).int(),
+def test_threshold_uses_strict_greater_than_at_exact_boundaries() -> None:
+    """Verify `prob < t -> 0`, `prob == t -> 0`, `prob > t -> 1`, and `0.0`/`1.0` thresholds unmocked."""
+    thresholds = [0.5, 0.5, 0.5, 0.0, 1.0] + [0.5] * (TASKS_NUMBER - 5)
+    predictor = CheMeleon(
+        n_tasks=TASKS_NUMBER,
+        device=torch.device("cpu"),
+        thresholds=thresholds,
+        checkpoint_path=None,
     )
-
-
-def test_gnn_predictor_applies_distinct_threshold_per_task() -> None:
-    mol = Chem.MolFromSmiles("CC(C)O")
+    tox21_final_linear = predictor.model.predictor.ffn.branches[0][-1]
+    assert isinstance(tox21_final_linear, torch.nn.Linear)
+    with torch.no_grad():
+        tox21_final_linear.weight.zero_()
+        tox21_final_linear.bias.zero_()
+        tox21_final_linear.bias[:5].copy_(
+            torch.tensor([-1e-4, 0.0, 1e-4, -100.0, 100.0], dtype=torch.float32)
+        )
+    mol = Chem.MolFromSmiles("CC")
     assert mol is not None
 
-    torch.manual_seed(42)
-    baseline_predictor: GNNPredictor = Chemprop(
-        n_tasks=TASKS_NUMBER,
-        device=torch.device("cpu"),
-        thresholds=[0.5] * TASKS_NUMBER,
+    result = predictor.predict(mol)
+    probs = result["probabilities"]
+
+    assert probs[0].item() < 0.5
+    assert probs[1].item() == 0.5
+    assert probs[2].item() > 0.5
+    assert probs[3].item() == 0.0
+    assert probs[4].item() == 1.0
+    assert torch.equal(
+        result["predictions"][:5].cpu(),
+        torch.tensor([0, 0, 1, 0, 0], dtype=torch.int32),
     )
-    baseline_probs = (
-        baseline_predictor.predict(mol)["probabilities"].detach().cpu().tolist()
-    )
-
-    # Even tasks get a threshold below prob (expect 1); odd tasks get a threshold above prob (expect 0)
-    custom_thresholds = [
-        max(0.0, prob - 0.05) if idx % 2 == 0 else min(1.0, prob + 0.05)
-        for idx, prob in enumerate(baseline_probs)
-    ]
-
-    torch.manual_seed(42)
-    custom_predictor: GNNPredictor = Chemprop(
-        n_tasks=TASKS_NUMBER,
-        device=torch.device("cpu"),
-        thresholds=custom_thresholds,
-    )
-    result = custom_predictor.predict(mol)
-
-    expected_predictions = torch.tensor(
-        [1 if idx % 2 == 0 else 0 for idx in range(TASKS_NUMBER)],
-        dtype=result["predictions"].dtype,
-    )
-    assert torch.equal(result["predictions"].cpu(), expected_predictions)
 
 
-def test_gnn_predictor_is_deterministic_across_repeated_calls(
-    gnn_predictor: GNNPredictor,
-) -> None:
+def test_predict_is_deterministic(gnn_predictor: CheMeleon) -> None:
     mol = Chem.MolFromSmiles("CC(=O)Oc1ccccc1C(=O)O")
     assert mol is not None
 
-    first = gnn_predictor.predict(mol)
-    second = gnn_predictor.predict(mol)
+    first, second = gnn_predictor.predict(mol), gnn_predictor.predict(mol)
 
     torch.testing.assert_close(first["probabilities"], second["probabilities"])
     torch.testing.assert_close(first["predictions"], second["predictions"])
-    torch.testing.assert_close(first["atom_embeddings"], second["atom_embeddings"])
+
+
+def test_predict_returns_outputs_without_autograd_graph(
+    gnn_predictor: CheMeleon,
+) -> None:
+    mol = Chem.MolFromSmiles("CCO")
+    assert mol is not None
+
+    result = gnn_predictor.predict(mol)
+
+    assert result["probabilities"].requires_grad is False
+    assert result["predictions"].requires_grad is False
 
 
 @pytest.mark.parametrize(
-    ("smiles_a", "smiles_b"),
+    ("n_tasks", "thresholds"),
     [
-        ("CCO", "OCC"),
-        ("CC(C)O", "OC(C)C"),
-        ("c1ccccc1", "C1=CC=CC=C1"),
-        ("CC(=O)Oc1ccccc1C(=O)O", "O=C(O)c1ccccc1OC(C)=O"),
-        ("F/C=C/F", r"F\C=C\F"),
-        ("C[C@H](O)Cl", "Cl[C@H](C)O"),
+        (0, []),
+        (-1, [0.5]),
+        (TASKS_NUMBER, [0.5]),
+        (TASKS_NUMBER, [0.5] * (TASKS_NUMBER + 1)),
+        (5, [0.5] * 5),
     ],
 )
-def test_gnn_predictor_invariance_across_equivalent_smiles(
-    gnn_predictor: GNNPredictor,
-    smiles_a: str,
-    smiles_b: str,
+def test_rejects_invalid_n_tasks_or_mismatched_thresholds(
+    n_tasks: int,
+    thresholds: list[float],
 ) -> None:
-    mol_a = Chem.MolFromSmiles(smiles_a)
-    mol_b = Chem.MolFromSmiles(smiles_b)
-    assert mol_a is not None and mol_b is not None
-
-    result_a = gnn_predictor.predict(mol_a)
-    result_b = gnn_predictor.predict(mol_b)
-
-    torch.testing.assert_close(
-        result_a["probabilities"],
-        result_b["probabilities"],
-        rtol=1e-5,
-        atol=1e-6,
-    )
-    assert torch.equal(result_a["predictions"], result_b["predictions"])
+    with pytest.raises(ValueError):
+        CheMeleon(
+            n_tasks=n_tasks,
+            device=torch.device("cpu"),
+            thresholds=thresholds,
+            checkpoint_path=None,
+        )
 
 
-# =====================================================================
-# 3. GNNPredictor.forward_from_embeddings — Readout & Differentiability
-# =====================================================================
-
-
-def test_gnn_predictor_forward_from_embeddings_matches_predict_and_supports_gradients(
-    gnn_predictor: GNNPredictor,
+def test_input_forward_func_matches_predict_and_supports_gradients(
+    gnn_predictor: CheMeleon,
 ) -> None:
     mol = Chem.MolFromSmiles("CC(C)O")
     assert mol is not None
 
     prediction = gnn_predictor.predict(mol)
-    embeddings_with_grad = (
-        prediction["atom_embeddings"].detach().clone().requires_grad_(True)
+    mol_graph = gnn_predictor.build_mol_graph(mol)
+    v_with_grad = (
+        torch.as_tensor(mol_graph.V, dtype=torch.float32, device=gnn_predictor.device)
+        .unsqueeze(0)
+        .requires_grad_(True)
+    )
+    e_with_grad = (
+        torch.as_tensor(mol_graph.E, dtype=torch.float32, device=gnn_predictor.device)
+        .unsqueeze(0)
+        .requires_grad_(True)
     )
 
-    logits = gnn_predictor.forward_from_embeddings(embeddings_with_grad)
+    forward_func = make_input_forward_func(gnn_predictor, mol_graph)
+    logits = forward_func(v_with_grad, e_with_grad)
 
-    assert isinstance(logits, torch.Tensor)
     assert logits.shape == (1, TASKS_NUMBER)
-    assert torch.isfinite(logits).all()
-    assert logits.requires_grad is True
-
+    assert torch.isfinite(logits).all() and logits.requires_grad is True
     torch.testing.assert_close(
-        logits.sigmoid().squeeze(0),
-        prediction["probabilities"],
-        rtol=1e-5,
-        atol=1e-6,
+        logits.sigmoid().squeeze(0), prediction["probabilities"], rtol=1e-5, atol=1e-6
     )
 
     logits.sum().backward()
-    assert embeddings_with_grad.grad is not None
-    assert embeddings_with_grad.grad.shape == prediction["atom_embeddings"].shape
-    assert torch.isfinite(embeddings_with_grad.grad).all()
+    assert v_with_grad.grad is not None and e_with_grad.grad is not None
+    assert v_with_grad.grad.shape == v_with_grad.shape
+    assert e_with_grad.grad.shape == e_with_grad.shape
+    assert torch.isfinite(v_with_grad.grad).all()
+    assert torch.isfinite(e_with_grad.grad).all()
+    assert v_with_grad.grad.abs().sum() > 0
+    assert e_with_grad.grad.abs().sum() > 0
 
 
-# =====================================================================
-# 4. GNNPredictor.predict — None & Empty Molecule Rejection
-# =====================================================================
-
-
-def test_gnn_predictor_rejects_none_and_empty_molecules(
-    gnn_predictor: GNNPredictor,
-) -> None:
+def test_rejects_none_and_empty_molecules(gnn_predictor: CheMeleon) -> None:
     with pytest.raises(ModelInferenceError):
-        gnn_predictor.predict(None)
-
+        gnn_predictor.predict(None)  # type: ignore[arg-type]
     with pytest.raises(ModelInferenceError):
         gnn_predictor.predict(Chem.Mol())
+
+
+def test_raises_when_featurizer_returns_none(
+    monkeypatch: pytest.MonkeyPatch, isolated_predictor: CheMeleon
+) -> None:
+    monkeypatch.setattr(isolated_predictor, "featurizer", lambda _mol: None)
+    mol = Chem.MolFromSmiles("CC")
+    assert mol is not None
+
+    with pytest.raises(ModelInferenceError):
+        isolated_predictor.predict(mol)
+
+
+@pytest.mark.parametrize(
+    "bad_mol_graph",
+    [
+        SimpleNamespace(
+            V=np.ones((3,), dtype=np.float32),
+            E=np.ones((2, 14), dtype=np.float32),
+            edge_index=np.zeros((2, 2), dtype=np.int64),
+        ),
+        SimpleNamespace(
+            V=np.ones((2, 72), dtype=np.float32),
+            E=np.ones((2, 14), dtype=np.float32),
+            edge_index=np.zeros((2, 2), dtype=np.int64),
+        ),
+        SimpleNamespace(
+            V=np.array([[np.nan] * 72, [1.0] * 72, [1.0] * 72], dtype=np.float32),
+            E=np.ones((4, 14), dtype=np.float32),
+            edge_index=np.zeros((2, 4), dtype=np.int64),
+        ),
+        SimpleNamespace(
+            V=np.ones((3, 72), dtype=np.float32),
+            E=np.array([[np.inf] * 14], dtype=np.float32),
+            edge_index=np.zeros((2, 1), dtype=np.int64),
+        ),
+    ],
+)
+def test_rejects_invalid_featurized_tensors(
+    monkeypatch: pytest.MonkeyPatch,
+    isolated_predictor: CheMeleon,
+    bad_mol_graph: SimpleNamespace,
+) -> None:
+    monkeypatch.setattr(isolated_predictor, "featurizer", lambda _mol: bad_mol_graph)
+    mol = Chem.MolFromSmiles("CCO")
+    assert mol is not None
+
+    with pytest.raises(ModelInferenceError):
+        isolated_predictor.predict(mol)
+
+
+@pytest.mark.parametrize(
+    "bad_logits",
+    [
+        torch.zeros((TASKS_NUMBER,)),
+        torch.zeros((2, TASKS_NUMBER)),
+        torch.zeros((1, TASKS_NUMBER - 1)),
+        torch.cat(
+            [torch.tensor([[float("nan")]]), torch.zeros((1, TASKS_NUMBER - 1))], dim=1
+        ),
+        torch.cat(
+            [torch.tensor([[float("inf")]]), torch.zeros((1, TASKS_NUMBER - 1))], dim=1
+        ),
+    ],
+)
+def test_rejects_invalid_logits(
+    monkeypatch: pytest.MonkeyPatch,
+    isolated_predictor: CheMeleon,
+    bad_logits: torch.Tensor,
+) -> None:
+    monkeypatch.setattr(
+        isolated_predictor.model.predictor.ffn,
+        "forward",
+        lambda *_a, **_kw: bad_logits,
+    )
+    mol = Chem.MolFromSmiles("CC")
+    assert mol is not None
+
+    with pytest.raises(ModelInferenceError):
+        isolated_predictor.predict(mol)

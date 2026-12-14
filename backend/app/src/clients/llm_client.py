@@ -5,7 +5,8 @@ from .client import Client
 
 
 class LLMClient(Client):
-    def __init__(self, base_url: str = settings.llm_service_url):
+    def __init__(self, base_url: str | None = None):
+        base_url = settings.llm_service_url if base_url is None else base_url
         super().__init__(base_url, settings.llm_timeout_seconds)
 
     async def get_summary(self, user_prompt: str):
@@ -22,6 +23,7 @@ class LLMClient(Client):
                     {"content": user_prompt, "role": "user"},
                 ],
                 "model": settings.llm_model,
+                "reasoning": {"effort": "low"},
                 "temperature": settings.llm_temp,
             }
             headers = {"Authorization": f"Bearer {settings.OPENROUTER_API_KEY}"}
@@ -38,7 +40,8 @@ class LLMClient(Client):
 
         try:
             result = response.json()
-            answer = result["choices"][0]["message"]["content"]
+            choice = result["choices"][0]
+            answer = choice["message"]["content"]
         except (ValueError, KeyError, IndexError, TypeError) as exc:
             raise RuntimeError("Obtained unexpected response format") from exc
 
