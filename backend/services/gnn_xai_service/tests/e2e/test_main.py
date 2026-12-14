@@ -17,7 +17,7 @@ ENDPOINT = "/gnn-xai/prediction_and_attribution"
 
 @pytest.fixture(scope="module")
 def client() -> Iterator[TestClient]:
-    """Boot the production FastAPI app and Chemprop model once via `lifespan`."""
+    """Boot the production FastAPI app and trained CheMeleon model once via `lifespan`."""
     with TestClient(app) as test_client:
         yield test_client
 

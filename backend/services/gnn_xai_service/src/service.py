@@ -103,12 +103,8 @@ class MolecularInferenceService:
         }
 
         # 3. Calculate atom-level XAI attributions (by target indices)
-        atom_embeddings = result.get("atom_embeddings")
-        if atom_embeddings is None:
-            raise ModelInferenceError("Missing 'atom_embeddings' in predictor output.")
-
         raw_attribution_scores = self.explainer.explain(
-            atom_embeddings=atom_embeddings,
+            mol=mol,
             num_targets=len(TASKS),
         )
 

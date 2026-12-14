@@ -31,7 +31,6 @@ def _pred_output(**overrides: torch.Tensor) -> dict[str, torch.Tensor]:
     base: dict[str, torch.Tensor] = {
         "probabilities": torch.full((TASKS_NUMBER,), 0.5, dtype=torch.float32),
         "predictions": torch.zeros((TASKS_NUMBER,), dtype=torch.int32),
-        "atom_embeddings": torch.ones((3, 2), dtype=torch.float32),
     }
     base.update(overrides)
     return base
@@ -55,8 +54,8 @@ def test_aligns_tasks_probabilities_and_atomscores(
     assert predictor.predict_call_count == 1
     assert predictor.received_smiles == [canonical]
     assert explainer.explain_call_count == 1
-    received_emb, received_targets = explainer.received_args[0]
-    assert received_emb.shape == (graph_atoms, 2)
+    received_mol, received_targets = explainer.received_args[0]
+    assert received_mol.GetNumAtoms() == graph_atoms
     assert received_targets == TASKS_NUMBER
 
     validated = GNNXAIInferenceResponse(**result)
@@ -68,7 +67,9 @@ def test_aligns_tasks_probabilities_and_atomscores(
     assert parsed is not None and parsed.GetNumAtoms() == total_atoms
 
     expected_probs = torch.linspace(0.05, 0.95, steps=TASKS_NUMBER, dtype=torch.float32)
-    expected_sums = received_emb.sum(dim=-1).tolist()
+    expected_sums = [
+        float(a.GetAtomicNum() + a.GetDegree()) for a in received_mol.GetAtoms()
+    ]
     for task_idx, task in enumerate(TASKS):
         prob = float(expected_probs[task_idx].item())
         assert validated.probabilities[task] == pytest.approx(prob, abs=1e-6)
@@ -173,7 +174,6 @@ def test_rejects_invalid_probabilities_before_explainer(bad_prob: float) -> None
         {k: v for k, v in _pred_output().items() if k != "predictions"},
         _pred_output(predictions=torch.zeros((TASKS_NUMBER + 1,), dtype=torch.int32)),
         _pred_output(predictions=torch.zeros((TASKS_NUMBER, 1), dtype=torch.int32)),
-        {k: v for k, v in _pred_output().items() if k != "atom_embeddings"},
     ],
 )
 def test_rejects_malformed_predictor_outputs(
