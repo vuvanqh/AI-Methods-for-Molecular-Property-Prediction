@@ -2,7 +2,7 @@
 
 Run from the repo root, after creating the tables once with `cd backend && uv run --project .. alembic upgrade head`:
     uv run python -m scripts.ingestion.ingest --csv experiments/rag/data/corpus/chembl37_corpus.csv
-    uv run python -m scripts.ingestion.ingest --model chemeleon         --checkpoint experiments/rag/models/chemeleon/<slug>/model.pt --csv <corpus>
+    uv run python -m scripts.ingestion.ingest --model chemeleon --checkpoint experiments/rag/models/chemeleon/<slug>/model.pt --csv <corpus>
 Safe to re-run: molecules, sources and embeddings that already exist are skipped.
 
 `--model` (with `--checkpoint` for a fine-tuned backbone) picks which embedder's vectors to store.

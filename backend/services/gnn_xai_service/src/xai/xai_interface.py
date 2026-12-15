@@ -1,6 +1,6 @@
 from abc import ABC, abstractmethod
 
-import torch
+from rdkit import Chem
 
 
 class XAIExplainer(ABC):
@@ -9,7 +9,7 @@ class XAIExplainer(ABC):
     @abstractmethod
     def explain(
         self,
-        atom_embeddings: torch.Tensor,
+        mol: Chem.Mol,
         num_targets: int,
     ) -> list[list[float]]:
         """Calculate atom-level attribution scores `[target_index][atom_index]` for all model targets."""

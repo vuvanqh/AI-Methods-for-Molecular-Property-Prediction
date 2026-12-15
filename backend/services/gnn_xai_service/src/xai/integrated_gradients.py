@@ -1,105 +1,135 @@
+"""Input-level Integrated Gradients."""
+
 import torch
 from captum.attr import IntegratedGradients
+from rdkit import Chem
 
 from ..exceptions import ModelInferenceError
 from ..gnn_models.gnn_interface import GNNPredictor
+from .gradient_utils import make_input_forward_func, project_edge_attributions_to_atoms
 from .xai_interface import XAIExplainer
 
 
 class IntegratedGradientsExplainer(XAIExplainer):
-    """Computes atom-level Integrated Gradients attributions over GNN message-passing embeddings."""
+    """E2E Integrated Gradients from RDKit atom and bond inputs to logits."""
 
-    def __init__(self, predictor: GNNPredictor, steps: int = 100):
-        """Store the GNN predictor wrapper and number of Riemann interpolation steps."""
+    def __init__(
+        self,
+        predictor: GNNPredictor,
+        steps: int = 50,
+        atom_baseline_vector: torch.Tensor | None = None,
+        bond_baseline_vector: torch.Tensor | None = None,
+        integration_method: str = "gausslegendre",
+        internal_batch_size: int | None = None,
+    ) -> None:
+        if steps <= 0:
+            raise ValueError(f"steps must be positive, got {steps}")
+        if internal_batch_size is not None and internal_batch_size <= 0:
+            raise ValueError(
+                f"internal_batch_size must be positive, got {internal_batch_size}"
+            )
         self.predictor = predictor
         self.steps = steps
+        self.atom_baseline_vector = atom_baseline_vector
+        self.bond_baseline_vector = bond_baseline_vector
+        self.integration_method = integration_method
+        self.internal_batch_size = internal_batch_size
 
-    def explain(self, atom_embeddings, num_targets: int) -> list[list[float]]:
-        """
-        Calculate atom-level Integrated Gradients for all model targets.
-
-        Input:
-            atom_embeddings:
-                [number_of_atoms, hidden_dim]
-            num_targets:
-                Number of target endpoints to explain.
-
-        Output:
-            raw_scores:
-                List of attribution score lists indexed by target: [target_index][atom_index]
-        """
-        # Shape validations on input
-        if atom_embeddings is None or not isinstance(atom_embeddings, torch.Tensor):
-            raise ModelInferenceError("atom_embeddings must be a valid torch.Tensor.")
-        if atom_embeddings.ndim != 2:
-            raise ModelInferenceError(
-                f"atom_embeddings must be 2D [N, d], got shape {list(atom_embeddings.shape)}"
-            )
-
-        num_atoms = atom_embeddings.shape[0]
-        if num_atoms == 0:
-            raise ModelInferenceError("Cannot explain molecule with 0 atom embeddings.")
-
+    def explain(self, mol: Chem.Mol, num_targets: int) -> list[list[float]]:
+        """Attribute logits to input atom and bond features with Captum Integrated Gradients."""
+        if mol is None or not isinstance(mol, Chem.Mol):
+            raise ModelInferenceError("mol must be a valid RDKit Mol.")
         if num_targets <= 0:
             raise ModelInferenceError(
                 f"num_targets must be positive, got {num_targets}"
             )
 
-        # IG expects the first dimension to be the number of examples.
-        inputs = atom_embeddings.unsqueeze(0)
+        device = self.predictor.device
+        mol_graph = self.predictor.build_mol_graph(mol)
 
-        # IG baseline is a zero embedding matrix of the same size as the molecule
-        baselines = torch.zeros_like(inputs)
+        # extract atom [1, N, 72] and directed bond [1, 2M, 14] features adding batch size 1 for Captum
+        atom_raw = torch.as_tensor(mol_graph.V, dtype=torch.float32, device=device)
+        bond_raw = torch.as_tensor(mol_graph.E, dtype=torch.float32, device=device)
+        edge_index = torch.as_tensor(
+            mol_graph.edge_index, dtype=torch.long, device=device
+        )
 
+        if atom_raw.ndim != 2 or atom_raw.shape[0] == 0:
+            raise ModelInferenceError(
+                f"Expected 2D non-empty atom features [N, F_v], got shape {list(atom_raw.shape)}"
+            )
+        if bond_raw.ndim != 2:
+            raise ModelInferenceError(
+                f"Expected 2D bond features [E, F_e], got shape {list(bond_raw.shape)}"
+            )
+        if not torch.isfinite(atom_raw).all() or not torch.isfinite(bond_raw).all():
+            raise ModelInferenceError(
+                "NaN or Inf detected in input atom/bond features."
+            )
+
+        num_atoms = atom_raw.shape[0]
+        atom_features = atom_raw.detach().unsqueeze(0)
+        bond_features = bond_raw.detach().unsqueeze(0)
+
+        # build baselines with correct shape
+        inputs = (atom_features, bond_features)
+        if self.atom_baseline_vector is None:
+            atom_baseline = torch.zeros_like(atom_features)
+        else:
+            atom_baseline = self.atom_baseline_vector.to(
+                device=atom_features.device, dtype=atom_features.dtype
+            ).expand_as(atom_features)
+
+        if self.bond_baseline_vector is None:
+            bond_baseline = torch.zeros_like(bond_features)
+        else:
+            bond_baseline = self.bond_baseline_vector.to(
+                device=bond_features.device, dtype=bond_features.dtype
+            ).expand_as(bond_features)
+        baselines = (atom_baseline, bond_baseline)
+
+        # Forward function called by Captum IG on each batch of interpolated features.
+        forward_func = make_input_forward_func(self.predictor, mol_graph)
+
+        # Run Captum IG per task and project bond scores 50/50 to atoms.
+        integrated_gradients = IntegratedGradients(forward_func)
         raw_scores: list[list[float]] = []
 
-        def forward_func(embeddings_batched):
-            """
-            Captum passes embeddings with shape:
-            [batch_size, number_of_atoms, hidden_dim]
-            """
-            logits_list = []
-            for embeddings in embeddings_batched:
-                logits = self.predictor.forward_from_embeddings(embeddings)
-                logits_list.append(logits)
-
-            return torch.cat(logits_list, dim=0)
-
-        # We attribute to atom embeddings not to input
-        ig = IntegratedGradients(forward_func)
-
-        # Ensure gradients are enabled for IG method
         with torch.enable_grad():
-            for target_index in range(num_targets):
-                attributions = ig.attribute(
+            for task_idx in range(num_targets):
+                atom_attributions, bond_attributions = integrated_gradients.attribute(
                     inputs=inputs,
                     baselines=baselines,
-                    target=target_index,
+                    target=task_idx,
                     n_steps=self.steps,
+                    method=self.integration_method,
+                    internal_batch_size=self.internal_batch_size,
                 )
 
-                # Validate attribution shape
-                if attributions.shape != inputs.shape:
-                    raise ModelInferenceError(
-                        f"Captum attribution shape {list(attributions.shape)} != inputs shape {list(inputs.shape)}"
-                    )
-
-                # Sum attribution per atom over the embedding dimensions. [1, number_of_atoms, hidden_dim] -> [1, number_of_atoms]
-                attributions = attributions.squeeze(0)
-                scores_per_atom = attributions.sum(dim=-1)
-
-                if scores_per_atom.shape[0] != num_atoms:
-                    raise ModelInferenceError(
-                        f"Expected {num_atoms} attribution scores for target {target_index}, got {scores_per_atom.shape[0]}"
-                    )
                 if (
-                    torch.isnan(scores_per_atom).any()
-                    or torch.isinf(scores_per_atom).any()
+                    atom_attributions.shape != atom_features.shape
+                    or bond_attributions.shape != bond_features.shape
                 ):
                     raise ModelInferenceError(
-                        f"NaN or Inf detected in attribution scores for target {target_index}."
+                        "Captum attribution shapes do not match input feature shapes."
                     )
 
-                raw_scores.append(scores_per_atom.detach().cpu().tolist())
+                atom_scores = project_edge_attributions_to_atoms(
+                    atom_attributions.squeeze(0),
+                    bond_attributions.squeeze(0),
+                    edge_index,
+                )
+
+                if atom_scores.shape[0] != num_atoms:
+                    raise ModelInferenceError(
+                        f"Expected {num_atoms} attribution scores for target {task_idx}, "
+                        f"got {atom_scores.shape[0]}"
+                    )
+                if not torch.isfinite(atom_scores).all():
+                    raise ModelInferenceError(
+                        f"NaN or Inf detected in attribution scores for target {task_idx}."
+                    )
+
+                raw_scores.append(atom_scores.detach().cpu().tolist())
 
         return raw_scores
