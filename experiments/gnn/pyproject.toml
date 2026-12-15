@@ -11,10 +11,9 @@ dependencies = [
     "mlflow>=2.17.0",
     "numpy>=2.0.0",
     "pandas>=2.2.0",
-    "pytdc==0.4.0",
     "rdkit>=2024.3.5",
+    "requests>=2.32.0",
     "scikit-learn>=1.5.0",
-    "setuptools<81",
     "torch>=2.4.0",
     "torch-geometric>=2.6.0",
 ]
@@ -26,7 +25,3 @@ dev = [
 
 [tool.uv]
 package = false
-# PyTDC 0.4.0 lists legacy `rdkit-pypi`, which is superseded by `rdkit` on Python 3.13+
-override-dependencies = [
-    "rdkit-pypi ; python_version < '0'",
-]
