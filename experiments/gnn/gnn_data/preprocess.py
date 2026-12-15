@@ -15,14 +15,39 @@ from pathlib import Path
 
 import numpy as np
 import pandas as pd
+import requests
 from rdkit import Chem
 from rdkit.Chem.Scaffolds import MurckoScaffold
 
-from tdc.single_pred import ADME, Tox
-from tdc.utils import retrieve_label_name_list
+# Official Therapeutics Data Commons (TDC) Harvard Dataverse file IDs.
+# Sources:
+#   - https://github.com/mims-harvard/TDC/blob/main/tdc/metadata.py
+#   - https://guides.dataverse.org/en/latest/api/dataaccess.html
+TDC_DATAVERSE_BASE_URL = "https://dataverse.harvard.edu/api/access/datafile"
+TDC_DATAVERSE_IDS: dict[str, int] = {
+    "tox21": 4259612,
+    "cyp2c19_veith": 4259576,
+    "cyp2d6_veith": 4259580,
+    "cyp3a4_veith": 4259582,
+    "cyp1a2_veith": 4259573,
+    "cyp2c9_veith": 4259577,
+    "herg_karim": 6822246,
+}
 
-
-TOX_21_TASKS: list[str] = retrieve_label_name_list("Tox21")
+TOX_21_TASKS: list[str] = [
+    "NR-AR",
+    "NR-AR-LBD",
+    "NR-AhR",
+    "NR-Aromatase",
+    "NR-ER",
+    "NR-ER-LBD",
+    "NR-PPAR-gamma",
+    "SR-ARE",
+    "SR-ATAD5",
+    "SR-HSE",
+    "SR-MMP",
+    "SR-p53",
+]
 
 CYP450_TASKS: list[str] = [
     "CYP2C19_Veith",
@@ -36,6 +61,17 @@ HERG_TASKS: list[str] = ["hERG_Karim"]
 ALL_TASKS: list[str] = TOX_21_TASKS + CYP450_TASKS + HERG_TASKS
 
 
+def load_tdc_tab(dataset_key: str, raw_dir: Path) -> pd.DataFrame:
+    """Download a TDC `.tab` file from Harvard Dataverse if missing, then read it."""
+    tab_path = raw_dir / f"{dataset_key}.tab"
+    if not tab_path.exists():
+        url = f"{TDC_DATAVERSE_BASE_URL}/{TDC_DATAVERSE_IDS[dataset_key]}"
+        response = requests.get(url, timeout=60)
+        response.raise_for_status()
+        tab_path.write_bytes(response.content)
+    return pd.read_csv(tab_path, sep="\t")
+
+
 def fetch_raw_tdc_datasets(raw_dir: Path) -> dict[str, pd.DataFrame]:
     """
     Download (if missing in `raw_dir`) or load cached TDC datasets for all 18 binary endpoints.
@@ -44,19 +80,24 @@ def fetch_raw_tdc_datasets(raw_dir: Path) -> dict[str, pd.DataFrame]:
     raw_dir.mkdir(parents=True, exist_ok=True)
     raw_dfs: dict[str, pd.DataFrame] = {}
 
-    label_list = retrieve_label_name_list("Tox21")
+    tox21_df = _load_tdc_tab("tox21", raw_dir)
+    for label in TOX_21_TASKS:
+        raw_dfs[label] = (
+            tox21_df[["X", label]]
+            .dropna(subset=[label])
+            .rename(columns={"X": "Drug", label: "Y"})
+            .astype({"Y": int})
+            .reset_index(drop=True)
+        )
 
-    for label in label_list:
-        data = Tox(name="Tox21", label_name=label, path=str(raw_dir))
-        raw_dfs[label] = data.get_data()[["Drug", "Y"]].astype({"Y": int})
-
-    for task in CYP450_TASKS:
-        data = ADME(name=task, path=str(raw_dir))
-        raw_dfs[task] = data.get_data()[["Drug", "Y"]].astype({"Y": int})
-
-    for task in HERG_TASKS:
-        data = Tox(name=task, path=str(raw_dir))
-        raw_dfs[task] = data.get_data()[["Drug", "Y"]].astype({"Y": int})
+    for task in CYP450_TASKS + HERG_TASKS:
+        df = load_tdc_tab(task.lower(), raw_dir)
+        raw_dfs[task] = (
+            df[["Drug", "Y"]]
+            .dropna(subset=["Y"])
+            .astype({"Y": int})
+            .reset_index(drop=True)
+        )
 
     return raw_dfs
 
