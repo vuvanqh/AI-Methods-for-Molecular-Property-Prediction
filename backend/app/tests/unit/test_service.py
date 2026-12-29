@@ -85,6 +85,9 @@ def _neighbours() -> list[RetrievedMolecule]:
         RetrievedMolecule(
             corpus_mol("O=C(O)c1ccccc1O", [("ChEMBL", "CHEMBL424"), ("Unknown", "X1")]),
             0.88,
+            fingerprint_score=0.88,
+            semantic_score=0.62,
+            match_type="both",
         )
     ]
 
@@ -138,6 +141,13 @@ def test_predict_properties_orchestrates_pipeline_and_preserves_raw_vs_canonical
     assert res.similar_compounds[0].sources == [
         "https://www.ebi.ac.uk/chembl/explore/compound/CHEMBL424"
     ]
+    # both channel scores reach the response, so the card can show them on separate tabs
+    compound = res.similar_compounds[0]
+    assert (compound.fingerprint_score, compound.semantic_score, compound.match_type) == (
+        0.88,
+        0.62,
+        "both",
+    )
     assert res.llm_summary == LLM_SUMMARY
     # Prompt indexes atoms against raw "NCCC" (nitrogen at N0, not canonical N3)
     assert (

@@ -13,12 +13,15 @@ from src.db.models import Molecule
 from src.db.session import get_db
 from src.descriptors import standardize_smiles
 from src.main import app
-from src.rag.embeddings import unimol_embeddings as unimol_module
-from src.rag.embeddings.unimol_embeddings import UniMolEmbeddings
+from src.rag.embeddings import chemeleon_embeddings as chemeleon_module
+from src.rag.embeddings.chemeleon_embeddings import ChemeleonEmbeddings
 from tests.fakes import FakeExternalServices
 from tests.pg_fixtures import seed_molecule
 
 EMBEDDING_DIM = 512
+# built exactly as `src.main.lifespan` builds it, so the seeded (model, version) is the pair
+# `SemanticRetrieval` filters on --- a mismatch returns no rows and looks like a retrieval bug
+APP_EMBEDDER = ChemeleonEmbeddings()
 
 ETHANOL_SMILES = "CCO"
 PROPANOL_SMILES = "CCCO"
@@ -56,8 +59,8 @@ def make_unit_embedding(smiles: str) -> list[float]:
     return [b / norm for b in bits]
 
 
-class FakeUniMolRepr:
-    """Deterministic stand-in for `UniMolRepr` avoiding heavy model weight downloads."""
+class FakeChemeleonRepr:
+    """Deterministic stand-in for `ChemeleonRepr` avoiding heavy model weight downloads."""
 
     def __init__(self, **kwargs: object) -> None:
         self.init_kwargs = kwargs
@@ -153,7 +156,7 @@ class E2ETransportController:
 
 
 def cancel_embedding_timer() -> None:
-    """Cancel any lingering idle-unload timer left behind after UniMol shutdown."""
+    """Cancel any lingering idle-unload timer left behind after embedder shutdown."""
     retriever = getattr(app.state, "retriever", None)
     embedding_model = getattr(retriever, "embedding_model", None)
     timer = getattr(embedding_model, "_unload_timer", None)
@@ -173,8 +176,8 @@ def seed_corpus(
             sources=sources,
             embeddings=[
                 (
-                    UniMolEmbeddings.name,
-                    UniMolEmbeddings.version,
+                    APP_EMBEDDER.name,
+                    APP_EMBEDDER.version,
                     make_unit_embedding(smiles),
                 )
             ],
@@ -184,13 +187,13 @@ def seed_corpus(
 
 
 @pytest.fixture
-def fake_unimol(
+def fake_embedder(
     monkeypatch: pytest.MonkeyPatch,
     isolated_rag_settings: None,
-) -> type[FakeUniMolRepr]:
-    """Swap heavy UniMol weights for `FakeUniMolRepr` on top of pinned RAG settings."""
-    monkeypatch.setattr(unimol_module, "UniMolRepr", FakeUniMolRepr)
-    return FakeUniMolRepr
+) -> type[FakeChemeleonRepr]:
+    """Swap heavy CheMeleon weights for `FakeChemeleonRepr` on top of pinned RAG settings."""
+    monkeypatch.setattr(chemeleon_module, "ChemeleonRepr", FakeChemeleonRepr)
+    return FakeChemeleonRepr
 
 
 @pytest.fixture
@@ -223,8 +226,8 @@ def client(
     db_dependency: Callable[[], Iterator[Session]],
     clean_db: None,
     e2e_transport: E2ETransportController,
-    fake_unimol: type[FakeUniMolRepr],
+    fake_embedder: type[FakeChemeleonRepr],
 ) -> Iterator[TestClient]:
-    """Full-stack FastAPI `TestClient` backed by real PostgreSQL and faked external HTTP/UniMol."""
+    """Full-stack FastAPI `TestClient` backed by real PostgreSQL and faked external HTTP/embedder."""
     with boot_e2e_client(db_dependency) as test_client:
         yield test_client

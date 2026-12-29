@@ -107,7 +107,7 @@ def test_lifespan_closes_http_clients_and_unloads_embeddings_on_shutdown(
     db_dependency: Callable[[], Iterator[Session]],
     db_session: Session,
     e2e_transport: E2ETransportController,
-    fake_unimol: type[object],
+    fake_embedder: type[object],
 ) -> None:
     """App lifespan opens HTTP pools and lazy embeddings during traffic and releases them on shutdown."""
     seed_corpus(db_session)
@@ -123,7 +123,7 @@ def test_lifespan_closes_http_clients_and_unloads_embeddings_on_shutdown(
         assert all(
             not source.client.http.is_closed for source in app.state.evidence_sources
         )
-        assert isinstance(app.state.retriever.embedding_model.model, fake_unimol)
+        assert isinstance(app.state.retriever.embedding_model.model, fake_embedder)
 
     assert app.state.gnn_client.http.is_closed
     assert app.state.llm_client.http.is_closed

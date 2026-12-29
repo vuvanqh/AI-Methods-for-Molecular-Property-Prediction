@@ -17,7 +17,8 @@ from src.db.session import get_db
 from src.main import app, lifespan
 from src.model import PredictionResponse
 from src.rag.config import RAG_TOP_K
-from src.rag.embeddings import unimol_embeddings as unimol_module
+from src.rag.embeddings import chemeleon_embeddings as chemeleon_module
+from src.rag.embeddings.chemeleon_embeddings import ChemeleonEmbeddings
 from tests.fakes import LLM_SUMMARY, TASKS, FakeExternalServices
 from tests.pg_fixtures import seed_molecule
 
@@ -25,6 +26,10 @@ pytestmark = [pytest.mark.integration, pytest.mark.usefixtures("isolated_rag_set
 
 # Bound before `mock_http` monkeypatches `httpx.AsyncClient` for outbound clients
 _ASGIClient = httpx.AsyncClient
+
+
+# built as `src.main.lifespan` builds it, so the seeded pair is the one retrieval filters on
+APP_EMBEDDER = ChemeleonEmbeddings()
 
 
 def _vec512(x: float, y: float) -> list[float]:
@@ -69,7 +74,7 @@ async def _live_async_client(
         app.dependency_overrides.pop(get_db, None)
 
 
-class _FakeUniMolRepr:
+class _FakeChemeleonRepr:
     def __init__(self, **_kwargs: object) -> None:
         pass
 
@@ -78,14 +83,14 @@ class _FakeUniMolRepr:
 
 
 @pytest.fixture
-def fake_unimol(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(unimol_module, "UniMolRepr", _FakeUniMolRepr)
+def fake_embedder(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(chemeleon_module, "ChemeleonRepr", _FakeChemeleonRepr)
 
 
 @pytest.fixture
 def live_db_client(
     external_services: FakeExternalServices,
-    fake_unimol: None,
+    fake_embedder: None,
     db_dependency: Callable[[], Iterator[Session]],
     clean_db: None,
 ) -> Iterator[TestClient]:
@@ -99,13 +104,13 @@ def _seed_corpus(session_factory: sessionmaker[Session]) -> None:
             db,
             "CCO",
             sources=[("ChEMBL", "CHEMBL545")],
-            embeddings=[("unimol", "unimolv1", _vec512(0.6, 0.8))],
+            embeddings=[(APP_EMBEDDER.name, APP_EMBEDDER.version, _vec512(0.6, 0.8))],
         )
         seed_molecule(
             db,
             "O=C(O)c1ccccc1O",
             sources=[("ChEMBL", "CHEMBL424"), ("UnknownProvider", "U1")],
-            embeddings=[("unimol", "unimolv1", _vec512(0.95, 0.3122499))],
+            embeddings=[(APP_EMBEDDER.name, APP_EMBEDDER.version, _vec512(0.95, 0.3122499))],
         )
 
 
@@ -168,7 +173,7 @@ def test_predict_endpoint_commits_completed_analysis_and_round_trips_jsonb(
 
 def test_predict_endpoint_still_returns_200_when_completed_analysis_write_fails_in_postgres(
     external_services: FakeExternalServices,
-    fake_unimol: None,
+    fake_embedder: None,
     pg_session_factory: sessionmaker[Session],
     clean_db: None,
     caplog: pytest.LogCaptureFixture,
@@ -198,7 +203,12 @@ def test_predict_endpoint_rolls_back_aborted_retrieval_tx_and_logs_failed_analys
     live_db_client: TestClient, pg_session_factory: sessionmaker[Session]
 ) -> None:
     with pg_session_factory() as db:
-        seed_molecule(db, "CCCO", embeddings=[("unimol", "unimolv1", [0.1] * 4)])
+        # under the queried pair but the wrong width, so pgvector aborts the retrieval transaction
+        seed_molecule(
+            db,
+            "CCCO",
+            embeddings=[(APP_EMBEDDER.name, APP_EMBEDDER.version, [0.1] * 4)],
+        )
 
     with pytest.raises(DataError):
         live_db_client.post("/api/predict-properties", json={"smiles": "CCO"})
@@ -212,7 +222,7 @@ def test_predict_endpoint_rolls_back_aborted_retrieval_tx_and_logs_failed_analys
 def test_concurrent_mixed_success_failure_and_invalid_requests_maintain_db_isolation(
     external_services: FakeExternalServices,
     mock_http: Callable[[Callable[[httpx.Request], httpx.Response]], None],
-    fake_unimol: None,
+    fake_embedder: None,
     db_dependency: Callable[[], Iterator[Session]],
     pg_session_factory: sessionmaker[Session],
     clean_db: None,
