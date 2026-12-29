@@ -13,7 +13,7 @@ REPO_ROOT_ENV = Path(__file__).resolve().parents[4] / ".env"
 
 class UniMolSettings(BaseSettings):
     model_name: str = "unimolv1"
-    # fine-tuned backbone from experiments/finetune_embeddings.py (env UNIMOL_CHECKPOINT); None = pretrained weights
+    # fine-tuned backbone from experiments/rag/finetune_embeddings.py (env UNIMOL_CHECKPOINT); None = pretrained weights
     unimol_checkpoint: str | None = None
     batch_size: int = 32
     remove_hydrogens: bool = False
@@ -33,9 +33,7 @@ class GINSettings(BaseSettings):
     """
 
     pretrained: str = "contextpred"
-    weights_url: str = (
-        "https://github.com/snap-stanford/pretrain-gnns/raw/refs/heads/master/chem/model_gin/{name}.pth"
-    )
+    weights_url: str = "https://github.com/snap-stanford/pretrain-gnns/raw/refs/heads/master/chem/model_gin/{name}.pth"
     weights_dir: str = str(REPO_ROOT_ENV.parent / ".cache" / "gnn")
     # fine-tuned backbone from experiments/rag/finetune_embeddings.py (env GIN_CHECKPOINT)
     checkpoint: str | None = None
@@ -60,8 +58,17 @@ class ChemeleonSettings(BaseSettings):
 
     weights_url: str = "https://zenodo.org/records/15460715/files/chemeleon_mp.pt"
     weights_dir: str = str(REPO_ROOT_ENV.parent / ".cache" / "chemeleon")
-    # fine-tuned backbone from experiments/rag/finetune_embeddings.py (env CHEMELEON_CHECKPOINT)
-    checkpoint: str | None = None
+    # fine-tuned backbone from experiments/rag/finetune_embeddings.py (env CHEMELEON_CHECKPOINT).
+    # This default is the deployed embedder, chosen in rag_results/04: the best leak-free run
+    # (probe_objective_mean 0.543). supervised_* GIN starts score higher, but their pretraining saw
+    # property labels, so they leak into the 18-endpoint evaluation.
+    # The weights live in the package, as the GNN service's predictor does, so the image's `COPY src` is
+    # enough. The directory keeps the training run's slug because the stored embedding version is built
+    # from it: rename it and retrieval asks Postgres for a version nothing was ingested under.
+    checkpoint: str | None = str(
+        Path(__file__).resolve().parent
+        / "models/chemeleon_lr0.0003_head0.0003_bs32_wd0.01/model.pt"
+    )
     batch_size: int = 64
     idle_unload_seconds: float = 600
     model_config = SettingsConfigDict(

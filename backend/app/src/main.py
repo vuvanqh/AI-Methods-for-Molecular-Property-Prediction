@@ -8,7 +8,7 @@ from .core.config import settings
 from .db.session import create_session_factory
 from .rag import RetrievalType, Retriever
 from .rag.augmentation import ChemblRetrieval
-from .rag.embeddings.unimol_embeddings import UniMolEmbeddings
+from .rag.embeddings.chemeleon_embeddings import ChemeleonEmbeddings
 
 
 @asynccontextmanager
@@ -19,7 +19,7 @@ async def lifespan(app: FastAPI):
         db_engine, db_session_factory = None, None
 
     chembl_client = ChEMBLClient()
-    embedding_model = UniMolEmbeddings()
+    embedding_model = ChemeleonEmbeddings()
     llm_client = LLMClient()
     gnn_client = GNNClient()
 
