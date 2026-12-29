@@ -194,3 +194,26 @@ def test_recovers_after_service_error() -> None:
         **expected
     )
     assert stub.calls == ["CCO", "CC"]
+
+
+def test_health_endpoint_returns_200_when_inference_service_initialized() -> None:
+    stub = _StubInferenceService()
+    response = TestClient(_create_test_app(stub)).get("/gnn-xai/health")
+
+    assert response.status_code == 200
+    assert response.json() == {"status": "ok"}
+
+
+@pytest.mark.parametrize("set_none", [False, True])
+def test_health_endpoint_returns_503_when_inference_service_unavailable(
+    set_none: bool,
+) -> None:
+    app = FastAPI()
+    if set_none:
+        app.state.inference_service = None
+    app.include_router(gnn_router, prefix="/gnn-xai")
+
+    response = TestClient(app).get("/gnn-xai/health")
+
+    assert response.status_code == 503
+    assert response.json() == {"status": "unavailable"}

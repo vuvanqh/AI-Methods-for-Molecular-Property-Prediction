@@ -152,3 +152,31 @@ def test_lifespan_skips_db_engine_creation_when_database_url_is_empty(
         assert test_app.state.db_session_factory is None
 
     create_mock.assert_not_called()
+
+
+def test_health_endpoint_returns_200_when_dependencies_initialized() -> None:
+    app = FastAPI()
+    app.state.retriever = object()
+    app.state.gnn_client = object()
+    app.include_router(controller_module.app_router, prefix="/api")
+
+    resp = TestClient(app).get("/api/health")
+
+    assert resp.status_code == 200
+    assert resp.json() == {"status": "ok"}
+
+
+@pytest.mark.parametrize("initialized_none", [False, True])
+def test_health_endpoint_returns_503_when_dependencies_uninitialized(
+    initialized_none: bool,
+) -> None:
+    app = FastAPI()
+    if initialized_none:
+        app.state.retriever = None
+        app.state.gnn_client = None
+    app.include_router(controller_module.app_router, prefix="/api")
+
+    resp = TestClient(app).get("/api/health")
+
+    assert resp.status_code == 503
+    assert resp.json() == {"status": "unavailable"}

@@ -3,10 +3,35 @@ from fastapi.responses import JSONResponse
 from sqlalchemy.orm import Session
 
 from .db.session import get_db
-from .model import ErrorResponse, InferenceRequest, PredictionResponse
+from .model import ErrorResponse, HealthResponse, InferenceRequest, PredictionResponse
 from .service import predict_properties
 
 app_router = APIRouter()
+
+
+@app_router.get(
+    "/health",
+    response_model=HealthResponse,
+    status_code=status.HTTP_200_OK,
+    description="Readiness probe: returns 200 when core dependencies are initialized.",
+    responses={
+        503: {
+            "model": HealthResponse,
+            "description": "Service Unavailable: Orchestrator dependencies are not initialized.",
+        }
+    },
+)
+async def health_endpoint(request: Request):
+    state = request.app.state
+    if (
+        getattr(state, "retriever", None) is None
+        or getattr(state, "gnn_client", None) is None
+    ):
+        return JSONResponse(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            content={"status": "unavailable"},
+        )
+    return HealthResponse(status="ok")
 
 
 @app_router.post(
