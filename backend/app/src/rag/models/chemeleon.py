@@ -48,7 +48,7 @@ def weights_path() -> Path:
     if not path.exists():
         path.parent.mkdir(parents=True, exist_ok=True)
         print(f"downloading pretrained CheMeleon weights: {chemeleonSettings.weights_url}")
-        urllib.request.urlretrieve(chemeleonSettings.weights_url, path)  # noqa: S310 - fixed https URL from settings
+        urllib.request.urlretrieve(chemeleonSettings.weights_url, path)
     return path
 
 

@@ -9,8 +9,8 @@ atom type + chirality node embeddings and bond type + direction edge embeddings.
 and featurisation match the released checkpoints exactly.
 """
 
-from pathlib import Path
 import urllib.request
+from pathlib import Path
 
 import numpy as np
 import torch

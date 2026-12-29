@@ -1,3 +1,5 @@
+import logging
+
 from rdkit import DataStructs, rdBase
 from rdkit.Chem.Scaffolds import MurckoScaffold
 
@@ -5,6 +7,7 @@ from ..morgan_fingerprint_helper import generate_morgan_fingerprint
 from ..result_types.retrieved_molecules import RetrievedMolecule
 from .retrieval_base import Retrieval
 
+logger = logging.getLogger(__name__)
 rdBase.DisableLog("rdApp.*")
 
 
@@ -86,8 +89,10 @@ class HybridRetrieval(Retrieval):
         if missing_sem_ids and hasattr(self.semantic, "score_molecules"):
             try:
                 sem_score_by_id |= self.semantic.score_molecules(smiles, missing_sem_ids)
-            except Exception:  # noqa: BLE001
-                pass
+            except Exception:
+                logger.debug(
+                    "Semantic cross-scoring skipped for structural hits", exc_info=True
+                )
 
         # Exact Morgan Tanimoto for semantic hits not in the structural top-k (<1 ms in RDKit)
         try:
