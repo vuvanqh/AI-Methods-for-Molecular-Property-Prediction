@@ -46,6 +46,16 @@
   color: var(--text);
 }
 
+.property-prediction-card .table-head > * {
+  font-size: 11px;
+  color: var(--link);
+}
+
+/* the confidence label sits over its right-aligned number */
+.property-prediction-card .table-head > *:last-child {
+  text-align: right;
+}
+
 /*
  * Show a few rows and scroll the rest. 4.5 rows on purpose: the half-cut row
  * signals there is more without needing an extra hint.
@@ -58,14 +68,18 @@
   min-height: calc(var(--row-height) * var(--visible-rows));
   overflow-y: auto;
   overscroll-behavior: contain;
-  border-top: var(--hairline);
+}
+
+/* the header and the rows share one track list, which is what keeps the columns under their labels */
+.property-prediction-card .table-head,
+.property-button {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 76px 76px;
+  gap: var(--s-5);
 }
 
 .property-button {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto minmax(0, auto);
   align-items: center;
-  gap: var(--s-5);
   width: 100%;
   padding: var(--s-5) var(--s-6);
   border: 0;
@@ -137,13 +151,10 @@
 }
 
 @media (max-width: 600px) {
+  .property-prediction-card .table-head,
   .property-button {
-    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-columns: minmax(0, 1fr) 62px 56px;
+    gap: var(--s-3);
     padding-inline: var(--s-4);
-  }
-
-  .property-confidence {
-    grid-column: 1 / -1;
-    text-align: left;
   }
 }

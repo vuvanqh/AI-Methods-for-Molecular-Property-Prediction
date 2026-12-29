@@ -2,6 +2,7 @@ import type { PropertyPrediction} from "../../types/molecule";
 import {useState} from "react";
 import {PropertyResultsContainer} from "./PropertyResultsContainer";
 import { Section } from "../../components/common/Section";
+import { Metadata } from "../../components/common/Metadata";
 import "./PropertyView.css";
 
 type PropertyPredictionCardProps = {
@@ -29,7 +30,13 @@ export function PropertyPredictionCard({propertyResult, selectedProperty, onProp
                     ))}
                 </select>
             </div>
-            
+
+            <div className="table-head">
+                <Metadata>Endpoint</Metadata>
+                <Metadata>Prediction</Metadata>
+                <Metadata>Confidence</Metadata>
+            </div>
+
             <PropertyResultsContainer selectedPropertyFamily={selectedPropertyFamily.prediciton_results} selectedProperty={selectedProperty} onPropertySelect={onPropertySelect}/>
         </Section>
 }

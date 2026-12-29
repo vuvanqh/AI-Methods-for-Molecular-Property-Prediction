@@ -76,9 +76,11 @@ export const aspirinResponse: PredictionResponse = {
         atomscores: Object.fromEntries(Object.keys(PREDICTIONS).map((name, i) => [name, atomScores(i)])),
         molblock: ASPIRIN_MOLBLOCK,
     },
+    // stratified fusion: the structural hits first, then the property-similar ones, as the backend orders them
     similar_compounds: [
-        { smiles: "O=C(O)c1ccccc1O", molecular_formula: "C7H6O3", similarity_score: 0.8765, sources: ["https://www.ebi.ac.uk/chembl/explore/compound/CHEMBL424", "https://www.ebi.ac.uk/chembl/explore/compound/CHEMBL25"] },
-        { smiles: "CC(=O)Nc1ccc(O)cc1", molecular_formula: "C8H9NO2", similarity_score: 0.4321, sources: ["https://www.ebi.ac.uk/chembl/explore/compound/CHEMBL25"] },
+        { smiles: "O=C(O)c1ccccc1O", molecular_formula: "C7H6O3", similarity_score: 0.8765, sources: ["https://www.ebi.ac.uk/chembl/explore/compound/CHEMBL424", "https://www.ebi.ac.uk/chembl/explore/compound/CHEMBL25"], fingerprint_score: 0.8765, semantic_score: 0.7123, match_type: "structural" },
+        { smiles: "CC(=O)Nc1ccc(O)cc1", molecular_formula: "C8H9NO2", similarity_score: 0.4321, sources: ["https://www.ebi.ac.uk/chembl/explore/compound/CHEMBL25"], fingerprint_score: 0.4321, semantic_score: 0.5102, match_type: "structural" },
+        { smiles: "CN1C=NC2=C1C(=O)N(C)C(=O)N2C", molecular_formula: "C8H10N4O2", similarity_score: 0.6789, sources: [], fingerprint_score: 0.1234, semantic_score: 0.6789, match_type: "semantic" },
     ],
     llm_summary: "Aspirin is predicted to inhibit CYP1A2 and to be inactive at hERG.",
 };

@@ -41,10 +41,10 @@ describe("analysis flow", () => {
 
         expect(screen.getByText("Molar mass").nextElementSibling).toHaveTextContent("180.16 g/mol");
         expect(screen.getByRole("combobox")).toHaveValue("CYP450 inhibition");
-        expect(screen.getByRole("button", { name: /CYP1A2_Veith/ })).toHaveTextContent("Confidence: 0.88");
+        expect(screen.getByRole("button", { name: /CYP1A2_Veith/ })).toHaveTextContent("0.88");
         expect(screen.getByText("Similar Molecules & Evidence")).toBeInTheDocument();
         expect(screen.getByText(aspirinResponse.llm_summary)).toBeInTheDocument();
-        expect(screen.getAllByRole("link").map(l => l.textContent)).toEqual(["1", "2"]); // 3 sources, deduplicated to 2
+        expect(screen.getAllByRole("link").map(l => l.textContent)).toEqual(["1", "2"]); // one slot per compound; the third has no source, so it is not a link
         expect(await screen.findByRole("img", { name: "Interactive 3D model of the molecule" })).toBeInTheDocument();
     });
 

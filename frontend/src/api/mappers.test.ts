@@ -27,10 +27,14 @@ describe("toPropertyPredictions", () => {
 });
 
 describe("toScientificInterpretation", () => {
-    it("keeps the summary and deduplicates sources in first-seen order", () => {
+    it("keeps one source slot per compound, in retrieval order, so [n] stays the n-th compound", () => {
         expect(toScientificInterpretation("summary", aspirinResponse.similar_compounds)).toEqual({
             interpretation: "summary",
-            sources: ["https://www.ebi.ac.uk/chembl/explore/compound/CHEMBL424", "https://www.ebi.ac.uk/chembl/explore/compound/CHEMBL25"],
+            sources: [
+                "https://www.ebi.ac.uk/chembl/explore/compound/CHEMBL424",
+                "https://www.ebi.ac.uk/chembl/explore/compound/CHEMBL25",
+                "",
+            ],
         });
     });
 

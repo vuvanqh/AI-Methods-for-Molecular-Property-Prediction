@@ -22,6 +22,12 @@ describe("ScientificInterpretationCard", () => {
         }
     });
 
+    it("numbers a compound without a source as plain text, so later citations keep their number", () => {
+        render(<ScientificInterpretationCard scientificInterpretation={{ interpretation: "It is aspirin.", sources: ["", SOURCES[1]] }}/>);
+        expect(screen.getAllByRole("link").map(l => [l.textContent, l.getAttribute("href")])).toEqual([["2", SOURCES[1]]]);
+        expect(screen.getByText("1")).toBeInTheDocument();
+    });
+
     it("shows no links without sources", () => {
         render(<ScientificInterpretationCard scientificInterpretation={{ interpretation: "It is aspirin.", sources: [] }}/>);
         expect(screen.queryByRole("link")).not.toBeInTheDocument();
