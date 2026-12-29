@@ -67,6 +67,9 @@ async def predict_properties(
                     result.molecule.standardized_smiles
                 ),
                 "similarity_score": result.score,
+                "fingerprint_score": result.fingerprint_score,
+                "semantic_score": result.semantic_score,
+                "match_type": result.match_type,
                 "sources": [
                     SOURCE_URL_TEMPLATES[source.provider].format(
                         source.source_identifier
