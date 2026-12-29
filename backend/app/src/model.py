@@ -1,3 +1,5 @@
+from typing import Literal
+
 from pydantic import BaseModel, Field
 
 
@@ -18,6 +20,21 @@ class SimilarCompoundModel(BaseModel):  # TODO add more fields?
         examples=[0.87],
     )
     sources: list[str]  # TODO which required and add field with description
+    fingerprint_score: float | None = Field(
+        None,
+        description="Morgan Tanimoto similarity to the query; None when the channel did not score it.",
+        examples=[0.87],
+    )
+    semantic_score: float | None = Field(
+        None,
+        description="Embedding cosine similarity to the query; None when the channel did not score it.",
+        examples=[0.62],
+    )
+    match_type: Literal["structural", "semantic", "both"] | None = Field(
+        None,
+        description="Which retrieval channel returned the compound; None for single-channel retrieval.",
+        examples=["structural"],
+    )
 
 
 class GNNXAIInferenceResponse(BaseModel):
@@ -72,3 +89,7 @@ class ErrorResponse(BaseModel):
     message: str = Field(..., description="Error message.")
 
     # TODOOOO
+
+
+class HealthResponse(BaseModel):
+    status: str = Field(..., description="Readiness status.")

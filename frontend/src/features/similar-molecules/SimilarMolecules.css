@@ -5,6 +5,11 @@
 }
 
 .similar-molecules-header {
+  /* title left, channel tabs right: the tabs cost no extra row, so the card keeps its height */
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s-4);
   padding-bottom: var(--s-6);
   font-size: 15px;
   font-weight: 650;
@@ -12,9 +17,70 @@
   color: var(--text);
 }
 
+/* structural / property channel switch, same inline treatment as .property-family-select */
+.similar-molecules-tabs {
+  display: flex;
+  flex: none;
+  gap: 2px;
+}
+
+.similar-molecules-tab {
+  padding: 5px 12px;
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--link);
+  cursor: pointer;
+  transition:
+    background-color var(--t-fast) var(--ease-out),
+    border-color var(--t-fast) var(--ease-out),
+    color var(--t-fast) var(--ease-out);
+}
+
+.similar-molecules-tab:hover {
+  background-color: rgb(126 166 216 / 0.08);
+  border-color: rgb(126 166 216 / 0.2);
+}
+
+.similar-molecules-tab[aria-selected="true"] {
+  background-color: rgb(126 166 216 / 0.14);
+  border-color: rgb(126 166 216 / 0.28);
+  color: var(--text);
+}
+
 .similar-molecules-card .table-head > * {
   font-size: 11px;
   color: var(--link);
+}
+
+/*
+ * Both channels score every neighbour, so a tabbed card shows both numbers per row: Molecule,
+ * Tanimoto, Semantic. One grid for the header and the rows keeps the columns aligned, and the
+ * tab brightens its own column instead of hiding the other.
+ */
+.similar-molecules-card--dual .table-head,
+.similar-molecules-card--dual .similar-molecule-item {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 76px 76px;
+  gap: var(--s-4);
+}
+
+.similar-molecules-card--dual .table-head > * + *,
+.similar-molecules-card--dual .similar-molecule-score {
+  text-align: right;
+}
+
+/* the active tab's column label sits brighter than the other one, which keeps the head's --link */
+.similar-molecules-card .table-head > .similar-molecules-column--active {
+  color: var(--text);
+}
+
+.similar-molecule-score--muted {
+  font-weight: 400;
+  color: var(--text-muted);
 }
 
 .similar-molecules-list {

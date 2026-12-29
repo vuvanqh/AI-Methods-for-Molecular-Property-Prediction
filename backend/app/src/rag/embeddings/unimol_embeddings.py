@@ -1,5 +1,6 @@
 import gc
 import threading
+from pathlib import Path
 
 import numpy as np
 import torch
@@ -11,10 +12,18 @@ from .base_embeddings import BaseEmbeddings
 
 class UniMolEmbeddings(BaseEmbeddings):
     name = "unimol"
-    version = unimolSettings.model_name
 
-    def __init__(self, device: str = "cuda"):
+    def __init__(
+        self, device: str = "cuda", checkpoint: str | None = unimolSettings.unimol_checkpoint
+    ):
         super().__init__(device)
+        self.checkpoint = checkpoint
+        # stored vectors are keyed by version, so a fine-tuned model must never share the pretrained one's
+        self.version = (
+            unimolSettings.model_name
+            if checkpoint is None
+            else f"{unimolSettings.model_name}-ft-{Path(checkpoint).parent.name}"
+        )
         self._lock = threading.Lock()
         self._unload_timer: threading.Timer | None = None
 
@@ -28,6 +37,7 @@ class UniMolEmbeddings(BaseEmbeddings):
                 model_name=unimolSettings.model_name,
                 remove_hs=unimolSettings.remove_hydrogens,
                 batch_size=unimolSettings.batch_size,
+                pretrained_model_path=self.checkpoint,  # dict.txt is read from the same folder
             )
         return self.model
 
@@ -58,10 +68,12 @@ class UniMolEmbeddings(BaseEmbeddings):
         Args:
             smiles (str): The SMILES string of the molecule.
         """
+        return self.embedd_batch([smiles])[0]
 
+    def embedd_batch(self, smiles: list[str]) -> np.ndarray:
         with self._lock:
             model = self.load()
-            embeddings = np.array(model.get_repr([smiles]), dtype=np.float32)[0]
+            embeddings = np.asarray(model.get_repr(smiles), dtype=np.float32)
             self._restart_unload_timer()
 
         return embeddings

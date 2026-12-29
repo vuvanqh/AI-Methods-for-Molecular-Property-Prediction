@@ -36,7 +36,10 @@ export type SimilarCompound = {
     smiles: string,
     molecular_formula: string,
     similarity_score: number,
-    sources: string[]
+    sources: string[],
+    fingerprint_score?: number | null,
+    semantic_score?: number | null,
+    match_type?: "structural" | "semantic" | "both" | null
 }
 
 export type ScientificInterpretation = {

@@ -12,7 +12,6 @@ from src.rag.retrieval import (
     FingerprintRetrieval,
     HybridRetrieval,
     SemanticRetrieval,
-    hybrid_retrieval,
 )
 from tests.unit.conftest import FakeRetrieval, make_molecule
 
@@ -66,18 +65,6 @@ class _FakeTimer:
 
 def _cands(*pairs: tuple[str, float]) -> FakeRetrieval:
     return FakeRetrieval([RetrievedMolecule(make_molecule(i), s) for i, s in pairs])
-
-
-@pytest.fixture
-def set_hybrid_weights(monkeypatch: pytest.MonkeyPatch):
-    def _set(fp_weight: float = 0.5, sem_weight: float = 0.5) -> None:
-        monkeypatch.setattr(
-            hybrid_retrieval,
-            "retrievalSettings",
-            SimpleNamespace(fingerprint_weight=fp_weight, semantic_weight=sem_weight),
-        )
-
-    return _set
 
 
 @pytest.fixture
@@ -147,63 +134,71 @@ def test_retrievers_reject_invalid_smiles_before_embedding_or_db() -> None:
     assert embeddings.embedded_smiles == []
 
 
-def test_hybrid_retrieval_promotes_consensus_candidate_from_beyond_top_k(
-    set_hybrid_weights,
-) -> None:
-    set_hybrid_weights(0.5, 0.5)
-    # "shared" ranks #3 (outside top_k=2) in each sub-list; consensus promotes it to #1
-    fp = _cands(("fp1", 0.95), ("fp2", 0.90), ("shared", 0.80))
-    sem = _cands(("sem1", 0.95), ("sem2", 0.90), ("shared", 0.70))
-
-    results = HybridRetrieval(fp, sem, rrf_k=60).retrieve("CC", top_k=2)
-
-    assert len(results) == 2 and results[0].molecule.id == "shared"
-    assert results[0].score == pytest.approx(0.5 * 0.80 + 0.5 * 0.70)
-    assert HybridRetrieval(fp, sem, rrf_k=60).retrieve("CC", top_k=0) == []
-
-
-def test_hybrid_retrieval_breaks_ties_by_id_and_handles_empty_lists(
-    set_hybrid_weights,
-) -> None:
-    set_hybrid_weights(0.5, 0.5)
-    tied = HybridRetrieval(_cands(("z", 0.9)), _cands(("a", 0.9)), rrf_k=60).retrieve(
-        "CCO", top_k=2
+def test_hybrid_stratifies_both_channels_deduplicates_and_tags_both() -> None:
+    a = make_molecule("a", "c1ccccc1C")
+    b = make_molecule("b", "c1ccccc1CC")
+    c = make_molecule("c", "C1CCCCC1O")
+    d = make_molecule("d", "C1CCCCC1CO")
+    fingerprint = FakeRetrieval(
+        [RetrievedMolecule(a, 0.9), RetrievedMolecule(b, 0.8)]
     )
-    assert [r.molecule.id for r in tied] == ["a", "z"]
+    semantic = FakeRetrieval(
+        [
+            RetrievedMolecule(b, 0.95),  # overlaps structural top-2 -> tagged 'both'
+            RetrievedMolecule(c, 0.85),  # distinct scaffold -> semantic slot 1
+            RetrievedMolecule(d, 0.80),  # distinct scaffold -> semantic slot 2
+        ]
+    )
 
+    results = HybridRetrieval(fingerprint, semantic).retrieve("c1ccccc1CCC", 2)
+
+    assert [r.molecule.id for r in results] == ["a", "c", "b", "d"]
+    assert [r.match_type for r in results] == [
+        "structural",
+        "semantic",
+        "both",
+        "semantic",
+    ]
+    assert results[2].fingerprint_score == pytest.approx(0.8)
+    assert results[2].semantic_score == pytest.approx(0.95)
+    assert results[2].score == pytest.approx(0.95)
+    assert results[1].semantic_score == pytest.approx(0.85)
+    assert results[1].fingerprint_score is not None and 0.0 <= results[1].fingerprint_score <= 1.0
+
+
+def test_hybrid_prefers_distinct_scaffold_semantic_hits_with_fallback() -> None:
+    q = "c1ccccc1CCC"
+    fp1 = make_molecule("fp1", "c1ccccc1C")
+    sem_same_scaf = make_molecule("same", "c1ccccc1CCCC")
+    sem_diff_scaf = make_molecule("hop", "C1CCCCC1O")
+    fingerprint = FakeRetrieval([RetrievedMolecule(fp1, 0.9)])
+    semantic = FakeRetrieval(
+        [RetrievedMolecule(sem_same_scaf, 0.95), RetrievedMolecule(sem_diff_scaf, 0.80)]
+    )
+
+    results = HybridRetrieval(fingerprint, semantic).retrieve(q, 1)
+
+    assert [r.molecule.id for r in results] == ["fp1", "hop"]
+    assert results[1].match_type == "semantic"
+    assert fingerprint.calls == [(q, 1)]
+    assert semantic.calls[0][1] >= 3
+
+
+def test_hybrid_handles_zero_top_k_and_empty_channel_lists() -> None:
+    assert HybridRetrieval(_cands(("a", 0.9)), _cands(("b", 0.8))).retrieve("CC", 0) == []
     assert HybridRetrieval(_cands(), _cands()).retrieve("CCO", top_k=5) == []
     assert [
-        r.molecule.id
+        (r.molecule.id, r.match_type)
         for r in HybridRetrieval(_cands(("a", 0.7), ("b", 0.6)), _cands()).retrieve(
             "CCO", 5
         )
-    ] == ["a", "b"]
+    ] == [("a", "structural"), ("b", "structural")]
     assert [
-        r.molecule.id
+        (r.molecule.id, r.match_type)
         for r in HybridRetrieval(_cands(), _cands(("c", 0.7), ("d", 0.6))).retrieve(
             "CCO", 5
         )
-    ] == ["c", "d"]
-
-
-@pytest.mark.parametrize(
-    ("fp_w", "sem_w", "rrf_k", "expected_first"),
-    [
-        (1.0, 0.0, 60, "fp-top"),
-        (0.8, 0.2, 1, "fp-top"),  # small rrf_k favors single-list #1
-        (0.8, 0.2, 10, "shared"),  # larger rrf_k favors dual-list consensus #2
-    ],
-)
-def test_hybrid_retrieval_weight_and_rrf_k_crossover(
-    set_hybrid_weights, fp_w: float, sem_w: float, rrf_k: int, expected_first: str
-) -> None:
-    set_hybrid_weights(fp_w, sem_w)
-    fp = _cands(("fp-top", 0.95), ("shared", 0.80))
-    sem = _cands(("sem-top", 0.95), ("shared", 0.80))
-    assert (
-        HybridRetrieval(fp, sem, rrf_k=rrf_k).retrieve("CCO", top_k=3)[0].molecule.id
-        == expected_first
-    )
+    ] == [("c", "semantic"), ("d", "semantic")]
 
 
 @pytest.mark.parametrize(

@@ -42,6 +42,11 @@ class FingerprintRetrieval(Retrieval):
         similar_molecules = self.db.execute(query).all()
 
         return [
-            RetrievedMolecule(molecule=molecule, score=score)
+            RetrievedMolecule(
+                molecule=molecule,
+                score=float(score),
+                fingerprint_score=float(score),
+                match_type="structural",
+            )
             for molecule, score in similar_molecules
         ]

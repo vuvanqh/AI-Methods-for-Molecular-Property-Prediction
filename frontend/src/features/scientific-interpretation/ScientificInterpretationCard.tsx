@@ -20,7 +20,7 @@ export function ScientificInterpretationCard({scientificInterpretation}: {scient
 
             <div className="sources">
                 {scientificInterpretation.sources.length!=0 &&
-                    scientificInterpretation.sources.map((source, index) => <Source key={source} index={index} source={source}/>
+                    scientificInterpretation.sources.map((source, index) => <Source key={index} index={index} source={source}/>
                 )}
             </div>
         </div>

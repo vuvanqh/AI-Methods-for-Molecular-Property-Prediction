@@ -207,7 +207,7 @@ def test_semantic_retrieval_raises_data_error_on_mismatched_active_dimension(
     db_session.rollback()
 
 
-def test_hybrid_retrieval_matches_exact_rrf_ranking_and_weighted_score_formula(
+def test_hybrid_retrieval_stratifies_channels_and_preserves_sources(
     pg_session_factory: sessionmaker[Session], clean_db: None
 ) -> None:
     q = _vec(1.0, 0.0, dim=16)
@@ -234,22 +234,34 @@ def test_hybrid_retrieval_matches_exact_rrf_ranking_and_weighted_score_formula(
         top_three = hybrid.retrieve("CCO", top_k=3)
         top_two = hybrid.retrieve("CCO", top_k=2)
 
-    assert [r.molecule.standardized_smiles for r in top_three] == [
+    by_smiles_3 = {r.molecule.standardized_smiles: r for r in top_three}
+    assert set(by_smiles_3) == {"CCCO", "c1ccccc1", "CCCCCCCCC"}
+    assert by_smiles_3["CCCO"].match_type == "both"
+    assert by_smiles_3["CCCO"].fingerprint_score == pytest.approx(
+        _tanimoto("CCO", "CCCO"), abs=1e-5
+    )
+    assert by_smiles_3["CCCO"].semantic_score == pytest.approx(0.9, abs=1e-5)
+    assert by_smiles_3["CCCO"].score == pytest.approx(
+        max(_tanimoto("CCO", "CCCO"), 0.9), abs=1e-5
+    )
+    assert by_smiles_3["c1ccccc1"].match_type == "both"
+    assert by_smiles_3["c1ccccc1"].semantic_score == pytest.approx(0.5, abs=1e-5)
+    assert by_smiles_3["CCCCCCCCC"].match_type == "structural"
+    assert by_smiles_3["CCCCCCCCC"].semantic_score is None
+    assert by_smiles_3["CCCCCCCCC"].score == pytest.approx(
+        _tanimoto("CCO", "CCCCCCCCC"), abs=1e-5
+    )
+
+    # At k=2, structural hits (CCCO, CCCCCCCCC) leave c1ccccc1 as a distinct-scaffold semantic hit
+    assert [r.molecule.standardized_smiles for r in top_two] == [
         "CCCO",
         "c1ccccc1",
         "CCCCCCCCC",
     ]
-    assert [r.molecule.standardized_smiles for r in top_two] == ["CCCO", "c1ccccc1"]
-    assert [r.score for r in top_three] == pytest.approx(
-        [
-            0.5 * _tanimoto("CCO", "CCCO") + 0.5 * 0.9,
-            0.5 * _tanimoto("CCO", "c1ccccc1") + 0.5 * 0.5,
-            0.5 * _tanimoto("CCO", "CCCCCCCCC"),
-        ],
-        abs=1e-5,
-    )
+    assert [r.match_type for r in top_two] == ["both", "semantic", "structural"]
     # Eager-loaded sources survive session close for both semantic-backed and fp-only hits
-    assert top_three[0].molecule.molecule_sources[0].source_identifier == "CHEMBL14688"
+    assert by_smiles_3["CCCO"].molecule.molecule_sources[0].source_identifier == "CHEMBL14688"
     assert (
-        top_three[2].molecule.molecule_sources[0].source_identifier == "CHEMBL_FP_ONLY"
+        by_smiles_3["CCCCCCCCC"].molecule.molecule_sources[0].source_identifier
+        == "CHEMBL_FP_ONLY"
     )

@@ -24,6 +24,5 @@ export function toPropertyPredictions({ predictions, probabilities }: Properties
 }
 
 export function toScientificInterpretation(summary: string, compounds: SimilarCompound[]): ScientificInterpretation {
-    // the evidence behind the summary is the retrieved compounds' sources (deduplicated)
-    return { interpretation: summary, sources: [...new Set(compounds.flatMap(c => c.sources))] };
+    return { interpretation: summary, sources: compounds.map(c => c.sources[0] ?? "") };
 }

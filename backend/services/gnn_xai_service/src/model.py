@@ -29,3 +29,9 @@ class ErrorResponse(BaseModel):
     """Standard JSON error payload returned on HTTP 422 and 500 responses."""
 
     message: str = Field(..., description="Error message.")
+
+
+class HealthResponse(BaseModel):
+    """Readiness probe payload returned by GET /gnn-xai/health."""
+
+    status: str = Field(..., description="Readiness status.")

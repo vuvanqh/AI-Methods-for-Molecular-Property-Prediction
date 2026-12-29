@@ -37,10 +37,7 @@ def make_alembic_config(db_url: str) -> Config:
 @pytest.fixture
 def isolated_rag_settings(monkeypatch: pytest.MonkeyPatch) -> None:
     """Pin RAG settings so local `.env` overrides cannot perturb integration tests."""
-    from src.rag.embeddings.unimol_embeddings import UniMolEmbeddings
-
     monkeypatch.setattr(unimolSettings, "model_name", "unimolv1")
-    monkeypatch.setattr(UniMolEmbeddings, "version", "unimolv1")
     monkeypatch.setattr(retrievalSettings, "fingerprint_weight", 0.5)
     monkeypatch.setattr(retrievalSettings, "semantic_weight", 0.5)
 

@@ -5,11 +5,38 @@ from fastapi.responses import JSONResponse
 from starlette.concurrency import run_in_threadpool
 
 from .exceptions import ModelInferenceError, MoleculeValidationError
-from .model import ErrorResponse, GNNXAIInferenceResponse, InferenceRequest
+from .model import (
+    ErrorResponse,
+    GNNXAIInferenceResponse,
+    HealthResponse,
+    InferenceRequest,
+)
 
 logger = logging.getLogger(__name__)
 
 gnn_router = APIRouter()
+
+
+@gnn_router.get(
+    "/health",
+    response_model=HealthResponse,
+    status_code=status.HTTP_200_OK,
+    summary="Readiness probe: returns 200 when the inference service is initialized",
+    responses={
+        503: {
+            "model": HealthResponse,
+            "description": "Service Unavailable: Inference service is not initialized.",
+        }
+    },
+)
+async def health_endpoint(request: Request):
+    """Report readiness without running an inference pass."""
+    if getattr(request.app.state, "inference_service", None) is None:
+        return JSONResponse(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            content={"status": "unavailable"},
+        )
+    return HealthResponse(status="ok")
 
 
 @gnn_router.post(

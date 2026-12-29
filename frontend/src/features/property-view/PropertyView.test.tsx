@@ -16,7 +16,7 @@ describe("PropertyItem", () => {
         const button = screen.getByRole("button");
         expect(button).toHaveTextContent("CYP1A2_Veith");
         expect(button).toHaveTextContent("True");
-        expect(button).toHaveTextContent("Confidence: 0.88");
+        expect(button).toHaveTextContent("0.88");
         expect(button).toHaveAttribute("aria-pressed", "false");
     });
 
@@ -27,8 +27,8 @@ describe("PropertyItem", () => {
 
     it("carries the data-* hooks the motion module counts up from", () => {
         render(<PropertyItem property={cyp[0]}/>);
-        expect(screen.getByText(/Confidence/)).toHaveAttribute("data-animate", "count");
-        expect(screen.getByText(/Confidence/)).toHaveAttribute("data-value", "0.88");
+        expect(screen.getByText("0.88")).toHaveAttribute("data-animate", "count");
+        expect(screen.getByText("0.88")).toHaveAttribute("data-value", "0.88");
     });
 
     it("is pressed when selected and reports its name on click", async () => {
@@ -58,6 +58,12 @@ describe("PropertyPredictionCard", () => {
     it("shows an empty state without predictions", () => {
         render(<PropertyPredictionCard propertyResult={[]}/>);
         expect(screen.getByText("No predictions available")).toBeInTheDocument();
+    });
+
+    it("labels the two value columns in its header", () => {
+        render(<PropertyPredictionCard propertyResult={families}/>);
+        expect([...document.querySelectorAll(".table-head > *")].map(h => h.textContent))
+            .toEqual(["Endpoint", "Prediction", "Confidence"]);
     });
 
     it("starts on the first family and offers every family", () => {

@@ -10,6 +10,7 @@ from .db.analysis_status import AnalysisStatus
 from .descriptors import describe_molecule, standardize_smiles
 from .rag import Retriever
 from .rag.augmentation import ClientStrategyBase, build_prompt, gather_evidence
+from .rag.augmentation.prompt_builder import order_neighbours_for_prompt
 from .rag.config import RAG_TOP_K, SOURCE_URL_TEMPLATES
 from .rag.morgan_fingerprint_helper import get_molecular_formula
 
@@ -45,7 +46,9 @@ async def predict_properties(
 
     try:
         ret = retriever.create_retriever(db)
-        results = await run_in_threadpool(ret.retrieve, smiles, RAG_TOP_K)
+        results = order_neighbours_for_prompt(
+            await run_in_threadpool(ret.retrieve, smiles, RAG_TOP_K)
+        )
 
         # the external evidence lookups take as long as the GNN, so they run side by side
         gnn_data, (evidence, unavailable) = await asyncio.gather(
@@ -64,6 +67,9 @@ async def predict_properties(
                     result.molecule.standardized_smiles
                 ),
                 "similarity_score": result.score,
+                "fingerprint_score": result.fingerprint_score,
+                "semantic_score": result.semantic_score,
+                "match_type": result.match_type,
                 "sources": [
                     SOURCE_URL_TEMPLATES[source.provider].format(
                         source.source_identifier
