@@ -1,7 +1,7 @@
 """Input-level Integrated Gradients."""
 
 import torch
-from captum.attr import IntegratedGradients
+from captum.attr._utils.approximation_methods import approximation_parameters
 from rdkit import Chem
 
 from ..exceptions import ModelInferenceError
@@ -72,7 +72,6 @@ class IntegratedGradientsExplainer(XAIExplainer):
         bond_features = bond_raw.detach().unsqueeze(0)
 
         # build baselines with correct shape
-        inputs = (atom_features, bond_features)
         if self.atom_baseline_vector is None:
             atom_baseline = torch.zeros_like(atom_features)
         else:
@@ -86,50 +85,101 @@ class IntegratedGradientsExplainer(XAIExplainer):
             bond_baseline = self.bond_baseline_vector.to(
                 device=bond_features.device, dtype=bond_features.dtype
             ).expand_as(bond_features)
-        baselines = (atom_baseline, bond_baseline)
 
-        # Forward function called by Captum IG on each batch of interpolated features.
+        # Forward function called by IG on each batch of interpolated features.
         forward_func = make_input_forward_func(self.predictor, mol_graph)
 
-        # Run Captum IG per task and project bond scores 50/50 to atoms.
-        integrated_gradients = IntegratedGradients(forward_func)
-        raw_scores: list[list[float]] = []
+        # RUn one forward pass for all targets at once for faster execution 
+        step_sizes_func, alphas_func = approximation_parameters(self.integration_method)
+        step_sizes = step_sizes_func(self.steps)
+        alphas = alphas_func(self.steps)
+        chunk_size = self.internal_batch_size or self.steps
+
+        total_atom_grads = [torch.zeros_like(atom_features) for _ in range(num_targets)]
+        total_bond_grads = [torch.zeros_like(bond_features) for _ in range(num_targets)]
 
         with torch.enable_grad():
-            for task_idx in range(num_targets):
-                atom_attributions, bond_attributions = integrated_gradients.attribute(
-                    inputs=inputs,
-                    baselines=baselines,
-                    target=task_idx,
-                    n_steps=self.steps,
-                    method=self.integration_method,
-                    internal_batch_size=self.internal_batch_size,
+            for start in range(0, self.steps, chunk_size):
+                end = min(start + chunk_size, self.steps)
+                chunk_alphas = alphas[start:end]
+                # convert weight list to [chunk_len, 1, 1] to broadcast [chunk_len, atoms_num, features_num]
+                chunk_step_sizes = torch.tensor(
+                    step_sizes[start:end], dtype=torch.float32, device=device
+                ).view(-1, 1, 1)
+
+                scaled_atoms = (
+                    torch.cat(
+                        [
+                            atom_baseline + alpha * (atom_features - atom_baseline)
+                            for alpha in chunk_alphas
+                        ],
+                        dim=0,
+                    )
+                    .detach()
+                    .requires_grad_()
+                )
+                scaled_bonds = (
+                    torch.cat(
+                        [
+                            bond_baseline + alpha * (bond_features - bond_baseline)
+                            for alpha in chunk_alphas
+                        ],
+                        dim=0,
+                    )
+                    .detach()
+                    .requires_grad_()
                 )
 
-                if (
-                    atom_attributions.shape != atom_features.shape
-                    or bond_attributions.shape != bond_features.shape
-                ):
-                    raise ModelInferenceError(
-                        "Captum attribution shapes do not match input feature shapes."
+                logits = forward_func(scaled_atoms, scaled_bonds)
+                for task_idx in range(num_targets):
+                    atom_grad, bond_grad = torch.autograd.grad(
+                        logits[:, task_idx].sum(),
+                        (scaled_atoms, scaled_bonds),
+                        retain_graph=(task_idx < num_targets - 1), # free the memory only after the last target 
+                        allow_unused=True,
                     )
+                    if atom_grad is not None:
+                        total_atom_grads[task_idx] += (
+                            atom_grad * chunk_step_sizes
+                        ).sum(dim=0, keepdim=True)
+                    if bond_grad is not None:
+                        total_bond_grads[task_idx] += (
+                            bond_grad * chunk_step_sizes
+                        ).sum(dim=0, keepdim=True)
 
-                atom_scores = project_edge_attributions_to_atoms(
-                    atom_attributions.squeeze(0),
-                    bond_attributions.squeeze(0),
-                    edge_index,
+        raw_scores: list[list[float]] = []
+        for task_idx in range(num_targets):
+            atom_attributions = total_atom_grads[task_idx] * (
+                atom_features - atom_baseline
+            )
+            bond_attributions = total_bond_grads[task_idx] * (
+                bond_features - bond_baseline
+            )
+
+            if (
+                atom_attributions.shape != atom_features.shape
+                or bond_attributions.shape != bond_features.shape
+            ):
+                raise ModelInferenceError(
+                    "Attribution shapes do not match input feature shapes."
                 )
 
-                if atom_scores.shape[0] != num_atoms:
-                    raise ModelInferenceError(
-                        f"Expected {num_atoms} attribution scores for target {task_idx}, "
-                        f"got {atom_scores.shape[0]}"
-                    )
-                if not torch.isfinite(atom_scores).all():
-                    raise ModelInferenceError(
-                        f"NaN or Inf detected in attribution scores for target {task_idx}."
-                    )
+            atom_scores = project_edge_attributions_to_atoms(
+                atom_attributions.squeeze(0),
+                bond_attributions.squeeze(0),
+                edge_index,
+            )
 
-                raw_scores.append(atom_scores.detach().cpu().tolist())
+            if atom_scores.shape[0] != num_atoms:
+                raise ModelInferenceError(
+                    f"Expected {num_atoms} attribution scores for target {task_idx}, "
+                    f"got {atom_scores.shape[0]}"
+                )
+            if not torch.isfinite(atom_scores).all():
+                raise ModelInferenceError(
+                    f"NaN or Inf detected in attribution scores for target {task_idx}."
+                )
+
+            raw_scores.append(atom_scores.detach().cpu().tolist())
 
         return raw_scores
