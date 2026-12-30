@@ -16,8 +16,8 @@ class Settings(BaseSettings):
     llm_model: str = "google/gemma-4-31b-it:free"
     llm_timeout_seconds: float = 300
 
-    # inference + integrated gradients can exceed httpx's 5 s default, which surfaced as a false "unavailable" 503
-    gnn_timeout_seconds: float = 60.0
+    # inference + integrated gradients
+    gnn_timeout_seconds: float = 120.0
     chembl_api_url: str = "https://www.ebi.ac.uk/chembl/api/data"
     chembl_timeout_seconds: float = 30.0
     # repo-root .env works from any working directory; a .env in the working directory still overrides it
