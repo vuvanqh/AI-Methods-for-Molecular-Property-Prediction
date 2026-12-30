@@ -9,8 +9,10 @@ from fastapi.testclient import TestClient
 from rdkit import Chem
 
 from src.config import BINARY_PREDICTION_THRESHOLDS, TASKS, TASKS_NUMBER
+from src.exceptions import ValidationErrorCode
 from src.main import app
 from src.model import ErrorResponse, GNNXAIInferenceResponse
+from src.validation import MAX_HEAVY_ATOMS, VALIDATION_ERROR_MESSAGES
 
 ENDPOINT = "/gnn-xai/prediction_and_attribution"
 
@@ -111,27 +113,38 @@ def test_inference_degrades_gracefully_to_2d_molblock_for_strained_cage(
 def test_service_rejects_malformed_and_invalid_inputs_and_recovers_cleanly(
     client: TestClient,
 ) -> None:
-    """Malformed JSON, invalid SMILES, and zero-bond ions return 422 without wedging."""
+    """Malformed JSON, invalid SMILES, and out-of-domain molecules return 422 without wedging."""
     malformed = client.post(
         ENDPOINT, content=b"{invalid", headers={"Content-Type": "application/json"}
     )
     assert malformed.status_code == 422 and malformed.json().get("detail")
 
-    for invalid_smiles in ("not_a_smiles", "[Na+]"):
+    for invalid_smiles, expected_code in (
+        ("not_a_smiles", ValidationErrorCode.INVALID_SMILES),
+        ("[Na+]", ValidationErrorCode.NO_BONDS),
+        ("CCCCO.[Na+]", ValidationErrorCode.MULTI_FRAGMENT),
+        ("O=S(=O)(O)O", ValidationErrorCode.INORGANIC),
+        ("c1ccccc1[Hg]Cl", ValidationErrorCode.UNSUPPORTED_ELEMENT),
+        ("CCO", ValidationErrorCode.TOO_SMALL),
+        ("C" * (MAX_HEAVY_ATOMS + 1), ValidationErrorCode.TOO_LARGE),
+    ):
         invalid = client.post(ENDPOINT, json={"smiles": invalid_smiles})
         assert invalid.status_code == 422
-        assert ErrorResponse(**invalid.json()).message == "Invalid molecular input."
+        assert (
+            ErrorResponse(**invalid.json()).message
+            == VALIDATION_ERROR_MESSAGES[expected_code]
+        )
 
-    recovered = client.post(ENDPOINT, json={"smiles": "CCO"})
+    recovered = client.post(ENDPOINT, json={"smiles": "CCCCO"})
     assert recovered.status_code == 200
-    _assert_valid_inference_response(recovered.json(), "CCO")
+    _assert_valid_inference_response(recovered.json(), "CCCCO")
 
 
 def test_concurrent_http_requests_succeed_without_cross_contamination(
     client: TestClient,
 ) -> None:
     """Concurrent ASGI requests on the lifespan event loop match their own molecules."""
-    molecules = ("CCO", "c1ccccc1")
+    molecules = ("CCCCO", "c1ccccc1")
 
     async def _send_concurrent() -> list[httpx.Response]:
         async with httpx.AsyncClient(

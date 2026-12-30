@@ -17,10 +17,12 @@ from src.config import (
     TASKS_NUMBER,
 )
 from src.controller import gnn_router
+from src.exceptions import ValidationErrorCode
 from src.gnn_models.chemeleon import CheMeleon
 from src.main import lifespan
 from src.model import ErrorResponse, GNNXAIInferenceResponse
 from src.service import MolecularInferenceService
+from src.validation import VALIDATION_ERROR_MESSAGES
 from src.xai.integrated_gradients import IntegratedGradientsExplainer
 from tests.integration.conftest import create_controller_app
 
@@ -114,20 +116,20 @@ def test_controller_serializes_overlapping_real_inferences_without_cross_request
     real_inference_service: MolecularInferenceService,
 ) -> None:
     """Overlapping requests serialize strictly through `inference_lock` and return their own molecule's data."""
-    resp_eth, resp_benz, barrier, app = asyncio.run(
-        _run_overlapping_pair(real_inference_service, "CCO", "c1ccccc1")
+    resp_but, resp_benz, barrier, app = asyncio.run(
+        _run_overlapping_pair(real_inference_service, "CCCCO", "c1ccccc1")
     )
 
-    assert resp_eth.status_code == 200 and resp_benz.status_code == 200
-    assert barrier.entered_smiles == ["CCO", "c1ccccc1"]
+    assert resp_but.status_code == 200 and resp_benz.status_code == 200
+    assert barrier.entered_smiles == ["CCCCO", "c1ccccc1"]
     assert barrier.max_active_observed == 1
     assert app.state.inference_lock.locked() is False
 
-    eth_payload = GNNXAIInferenceResponse(**resp_eth.json())
+    but_payload = GNNXAIInferenceResponse(**resp_but.json())
     benz_payload = GNNXAIInferenceResponse(**resp_benz.json())
-    assert len(eth_payload.atomscores[TASKS[0]]) == 9
+    assert len(but_payload.atomscores[TASKS[0]]) == 15
     assert len(benz_payload.atomscores[TASKS[0]]) == 12
-    assert eth_payload.molblock != benz_payload.molblock
+    assert but_payload.molblock != benz_payload.molblock
 
 
 def test_controller_releases_lock_after_real_validation_error_so_queued_request_succeeds(
@@ -139,7 +141,10 @@ def test_controller_releases_lock_after_real_validation_error_so_queued_request_
     )
 
     assert resp_bad.status_code == 422
-    assert ErrorResponse(**resp_bad.json()).message == "Invalid molecular input."
+    assert (
+        ErrorResponse(**resp_bad.json()).message
+        == VALIDATION_ERROR_MESSAGES[ValidationErrorCode.NO_BONDS]
+    )
     assert resp_ok.status_code == 200
     assert len(GNNXAIInferenceResponse(**resp_ok.json()).atomscores[TASKS[0]]) == 12
     assert barrier.entered_smiles == ["[Na+]", "c1ccccc1"]
@@ -160,12 +165,12 @@ def test_controller_aborts_queued_disconnected_client_with_499_and_runs_next_rea
             transport=httpx.ASGITransport(app=tracked_app), base_url="http://testserver"
         ) as client:
             task_inflight = asyncio.create_task(
-                client.post(ENDPOINT, json={"smiles": "CC"})
+                client.post(ENDPOINT, json={"smiles": "CCCCC"})
             )
             assert await asyncio.to_thread(barrier.first_entered.wait, 10.0)
             assert app.state.inference_lock.locked() is True
 
-            body_bytes = json.dumps({"smiles": "CCO"}).encode("utf-8")
+            body_bytes = json.dumps({"smiles": "CCCCO"}).encode("utf-8")
             body_sent = False
             disconnect_ready = asyncio.Event()
             sent_messages: list[dict[str, Any]] = []
@@ -207,7 +212,7 @@ def test_controller_aborts_queued_disconnected_client_with_499_and_runs_next_rea
                 client.post(ENDPOINT, json={"smiles": "c1ccccc1"})
             )
             await asyncio.wait_for(arrivals[2].wait(), timeout=5.0)
-            assert barrier.entered_smiles == ["CC"]
+            assert barrier.entered_smiles == ["CCCCC"]
 
             barrier.release_first.set()
             resp_inflight, _, resp_next = await asyncio.gather(
@@ -227,7 +232,7 @@ def test_controller_aborts_queued_disconnected_client_with_499_and_runs_next_rea
         assert (
             len(GNNXAIInferenceResponse(**resp_next.json()).atomscores[TASKS[0]]) == 12
         )
-        assert barrier.entered_smiles == ["CC", "c1ccccc1"]
+        assert barrier.entered_smiles == ["CCCCC", "c1ccccc1"]
         assert barrier.max_active_observed == 1
         assert app.state.inference_lock.locked() is False
 
@@ -267,12 +272,12 @@ def test_lifespan_wires_real_service_and_serves_requests_cleanly() -> None:
                 transport=httpx.ASGITransport(app=isolated_app),
                 base_url="http://testserver",
             ) as client:
-                response = await client.post(ENDPOINT, json={"smiles": "CCO"})
+                response = await client.post(ENDPOINT, json={"smiles": "CCCCO"})
 
             assert response.status_code == 200
             assert (
                 len(GNNXAIInferenceResponse(**response.json()).atomscores[TASKS[0]])
-                == 9
+                == 15
             )
             assert lock.locked() is False
 

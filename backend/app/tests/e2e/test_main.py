@@ -9,11 +9,12 @@ from src.db.analysis_status import AnalysisStatus
 from src.db.models import Analysis
 from src.main import app
 from src.model import ErrorResponse, PredictionResponse
+from src.validation import VALIDATION_ERROR_MESSAGES, ValidationErrorCode
 from tests.e2e.conftest import (
-    ETHANOL_DOC_ABSTRACT,
-    ETHANOL_SMILES,
-    PROPANOL_CHEMBL_ID,
-    PROPANOL_SMILES,
+    BUTANOL_DOC_ABSTRACT,
+    BUTANOL_SMILES,
+    PENTANOL_CHEMBL_ID,
+    PENTANOL_SMILES,
     SALICYLIC_CHEMBL_ID,
     SALICYLIC_SMILES,
     E2ETransportController,
@@ -24,21 +25,21 @@ from tests.fakes import LLM_SUMMARY, TASKS, FakeExternalServices
 
 pytestmark = pytest.mark.integration
 
-PROPANOL_CHEMBL_URL = (
-    f"https://www.ebi.ac.uk/chembl/explore/compound/{PROPANOL_CHEMBL_ID}"
+PENTANOL_CHEMBL_URL = (
+    f"https://www.ebi.ac.uk/chembl/explore/compound/{PENTANOL_CHEMBL_ID}"
 )
 SALICYLIC_CHEMBL_URL = (
     f"https://www.ebi.ac.uk/chembl/explore/compound/{SALICYLIC_CHEMBL_ID}"
 )
 
 
-def _assert_ethanol_prediction_intact(parsed: PredictionResponse) -> None:
-    """Assert descriptors, GNN-XAI payload, and real-Postgres ranked neighbours for ethanol."""
-    assert parsed.molecule.smiles == ETHANOL_SMILES
-    assert parsed.molecule.formula == "C2H6O"
-    assert parsed.molecule.molar_mass == pytest.approx(46.07, abs=0.05)
-    assert parsed.molecule.atom_count == 9
-    assert parsed.molecule.bond_count == 8
+def _assert_butanol_prediction_intact(parsed: PredictionResponse) -> None:
+    """Assert descriptors, GNN-XAI payload, and real-Postgres ranked neighbours for 1-butanol."""
+    assert parsed.molecule.smiles == BUTANOL_SMILES
+    assert parsed.molecule.formula == "C4H10O"
+    assert parsed.molecule.molar_mass == pytest.approx(74.12, abs=0.05)
+    assert parsed.molecule.atom_count == 15
+    assert parsed.molecule.bond_count == 14
 
     xai = parsed.properties_xai_data
     assert set(xai.predictions) == set(TASKS)
@@ -51,19 +52,19 @@ def _assert_ethanol_prediction_intact(parsed: PredictionResponse) -> None:
     for task in TASKS:
         scores = xai.atomscores[task]
         assert len(scores) == parsed.molecule.atom_count
-        assert sum(score is not None for score in scores.values()) == 3
-        assert sum(score is None for score in scores.values()) == 6
+        assert sum(score is not None for score in scores.values()) == 5
+        assert sum(score is None for score in scores.values()) == 10
     assert "V2000" in xai.molblock
 
     assert [c.smiles for c in parsed.similar_compounds] == [
-        PROPANOL_SMILES,
+        PENTANOL_SMILES,
         SALICYLIC_SMILES,
     ]
-    propanol, salicylic = parsed.similar_compounds
-    assert propanol.molecular_formula == "C3H8O"
+    pentanol, salicylic = parsed.similar_compounds
+    assert pentanol.molecular_formula == "C5H12O"
     assert salicylic.molecular_formula == "C7H6O3"
-    assert 0.0 < salicylic.similarity_score < propanol.similarity_score < 1.0
-    assert propanol.sources == [PROPANOL_CHEMBL_URL]
+    assert 0.0 < salicylic.similarity_score < pentanol.similarity_score < 1.0
+    assert pentanol.sources == [PENTANOL_CHEMBL_URL]
     assert salicylic.sources == [SALICYLIC_CHEMBL_URL]
 
 
@@ -73,11 +74,11 @@ def _assert_single_analysis(
     status: AnalysisStatus,
     results: dict | None,
 ) -> Analysis:
-    """Assert exactly one ethanol `Analysis` row was persisted with expected status and payload."""
+    """Assert exactly one 1-butanol `Analysis` row was persisted with expected status and payload."""
     analyses = db_session.scalars(select(Analysis)).all()
     assert len(analyses) == 1
     row = analyses[0]
-    assert row.standardized_input_smiles == ETHANOL_SMILES
+    assert row.standardized_input_smiles == BUTANOL_SMILES
     assert row.status == status
     assert row.results == results
     if results is None:
@@ -114,7 +115,7 @@ def test_lifespan_closes_http_clients_and_unloads_embeddings_on_shutdown(
 
     with boot_e2e_client(db_dependency) as test_client:
         resp = test_client.post(
-            "/api/predict-properties", json={"smiles": ETHANOL_SMILES}
+            "/api/predict-properties", json={"smiles": BUTANOL_SMILES}
         )
 
         assert resp.status_code == 200
@@ -139,25 +140,25 @@ def test_predict_properties_happy_path_runs_full_pipeline_and_persists_completed
     """Full pipeline executes real Postgres hybrid retrieval, ChEMBL evidence, LLM prompt, and DB logging."""
     seed_corpus(db_session)
 
-    resp = client.post("/api/predict-properties", json={"smiles": ETHANOL_SMILES})
+    resp = client.post("/api/predict-properties", json={"smiles": BUTANOL_SMILES})
 
     assert resp.status_code == 200
     assert resp.headers["content-type"].startswith("application/json")
     body = resp.json()
     parsed = PredictionResponse.model_validate(body)
-    _assert_ethanol_prediction_intact(parsed)
+    _assert_butanol_prediction_intact(parsed)
     assert parsed.llm_summary == LLM_SUMMARY
 
     prompt = external_services.last_llm_prompt
-    assert ETHANOL_SMILES in prompt
-    assert "C2H6O" in prompt
+    assert BUTANOL_SMILES in prompt
+    assert "C4H10O" in prompt
     assert "hERG_Karim" in prompt
     assert "0.85" in prompt
-    assert "O2" in prompt
+    assert "O4" in prompt
     assert "CYP3A4" in prompt
     assert "500 nM" in prompt
-    assert "Ethanol CYP3A4 study" in prompt
-    assert ETHANOL_DOC_ABSTRACT in prompt
+    assert "Butanol CYP3A4 study" in prompt
+    assert BUTANOL_DOC_ABSTRACT in prompt
     assert SALICYLIC_SMILES in prompt
     assert "14 nM" in prompt
     assert "hERG paper" in prompt
@@ -165,37 +166,31 @@ def test_predict_properties_happy_path_runs_full_pipeline_and_persists_completed
     row = _assert_single_analysis(
         db_session, status=AnalysisStatus.COMPLETED, results=body
     )
-    assert row.config["input_smiles"] == ETHANOL_SMILES
+    assert row.config["input_smiles"] == BUTANOL_SMILES
     assert row.config["retrieval_type"] == "fusion"
 
 
-def test_invalid_smiles_fails_fast_and_unbonded_ion_stops_before_llm_with_no_db_writes(
+def test_invalid_smiles_fails_fast_and_out_of_domain_stops_before_downstream_with_no_db_writes(
     client: TestClient,
     db_session: Session,
     e2e_transport: E2ETransportController,
 ) -> None:
-    """Invalid SMILES rejects before any HTTP call; unbonded ions stop at GNN 422 without LLM or DB writes."""
-    invalid_resp = client.post(
-        "/api/predict-properties", json={"smiles": "not_a_smiles"}
-    )
+    """Invalid and out-of-domain SMILES reject upfront before any HTTP call or DB write."""
+    for bad_smiles, expected_code in (
+        ("not_a_smiles", ValidationErrorCode.INVALID_SMILES),
+        ("[Na+]", ValidationErrorCode.NO_BONDS),
+        ("CCCCO.[Na+]", ValidationErrorCode.MULTI_FRAGMENT),
+        ("O=S(=O)(O)O", ValidationErrorCode.INORGANIC),
+        ("CCO", ValidationErrorCode.TOO_SMALL),
+    ):
+        resp = client.post("/api/predict-properties", json={"smiles": bad_smiles})
+        assert resp.status_code == 422
+        assert (
+            ErrorResponse.model_validate(resp.json()).message
+            == VALIDATION_ERROR_MESSAGES[expected_code]
+        )
 
-    assert invalid_resp.status_code == 422
-    assert (
-        ErrorResponse.model_validate(invalid_resp.json()).message
-        == "The molecule could not be processed."
-    )
     assert e2e_transport.requests == []
-    assert db_session.scalars(select(Analysis)).all() == []
-
-    ion_resp = client.post("/api/predict-properties", json={"smiles": "[Na+]"})
-
-    assert ion_resp.status_code == 422
-    assert (
-        ErrorResponse.model_validate(ion_resp.json()).message
-        == "The molecule could not be processed."
-    )
-    assert ("POST", "/gnn-xai/prediction_and_attribution") in e2e_transport.requests
-    assert ("POST", "/api/v1/chat/completions") not in e2e_transport.requests
     assert db_session.scalars(select(Analysis)).all() == []
 
 
@@ -209,7 +204,7 @@ def test_gnn_outage_returns_503_and_persists_failed_analysis(
     seed_corpus(db_session)
     external_services.gnn_status = 503
 
-    resp = client.post("/api/predict-properties", json={"smiles": ETHANOL_SMILES})
+    resp = client.post("/api/predict-properties", json={"smiles": BUTANOL_SMILES})
 
     assert resp.status_code == 503
     assert (
@@ -229,12 +224,12 @@ def test_llm_outage_degrades_gracefully_with_full_predictions_and_completed_anal
     seed_corpus(db_session)
     external_services.llm_status = 503
 
-    resp = client.post("/api/predict-properties", json={"smiles": ETHANOL_SMILES})
+    resp = client.post("/api/predict-properties", json={"smiles": BUTANOL_SMILES})
 
     assert resp.status_code == 200
     body = resp.json()
     parsed = PredictionResponse.model_validate(body)
-    _assert_ethanol_prediction_intact(parsed)
+    _assert_butanol_prediction_intact(parsed)
     assert parsed.llm_summary == ""
 
     _assert_single_analysis(db_session, status=AnalysisStatus.COMPLETED, results=body)
@@ -249,12 +244,12 @@ def test_chembl_outage_degrades_gracefully_and_flags_unavailability_in_prompt(
     seed_corpus(db_session)
     external_services.chembl_status = 503
 
-    resp = client.post("/api/predict-properties", json={"smiles": ETHANOL_SMILES})
+    resp = client.post("/api/predict-properties", json={"smiles": BUTANOL_SMILES})
 
     assert resp.status_code == 200
     body = resp.json()
     parsed = PredictionResponse.model_validate(body)
-    _assert_ethanol_prediction_intact(parsed)
+    _assert_butanol_prediction_intact(parsed)
     assert parsed.llm_summary == LLM_SUMMARY
 
     prompt = external_services.last_llm_prompt
@@ -263,6 +258,6 @@ def test_chembl_outage_degrades_gracefully_and_flags_unavailability_in_prompt(
     assert "14 nM" not in prompt
     assert "500 nM" not in prompt
     assert "hERG paper" not in prompt
-    assert "Ethanol CYP3A4 study" not in prompt
+    assert "Butanol CYP3A4 study" not in prompt
 
     _assert_single_analysis(db_session, status=AnalysisStatus.COMPLETED, results=body)

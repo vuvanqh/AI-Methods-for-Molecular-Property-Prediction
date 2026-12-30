@@ -139,10 +139,10 @@ def test_predict_endpoint_commits_completed_analysis_and_round_trips_jsonb(
 ) -> None:
     _seed_corpus(pg_session_factory)
 
-    # Sodium acetate distinguishes rdMolStandardize.Cleanup ("CC(=O)[O-].[Na+]")
-    # from plain RDKit canonicalization ("CC(=O)[O][Na]").
+    # Pentavalent nitrobenzene distinguishes rdMolStandardize.Cleanup ("O=[N+]([O-])c1ccccc1")
+    # from plain RDKit canonicalization ("O=N(=O)c1ccccc1").
     resp = live_db_client.post(
-        "/api/predict-properties", json={"smiles": "CC(=O)O[Na]"}
+        "/api/predict-properties", json={"smiles": "c1ccc(N(=O)=O)cc1"}
     )
 
     assert resp.status_code == 200
@@ -159,11 +159,11 @@ def test_predict_endpoint_commits_completed_analysis_and_round_trips_jsonb(
     with pg_session_factory() as db:
         stored = db.scalars(select(Analysis)).one()
 
-    assert stored.standardized_input_smiles == "CC(=O)[O-].[Na+]"
+    assert stored.standardized_input_smiles == "O=[N+]([O-])c1ccccc1"
     assert stored.status == AnalysisStatus.COMPLETED
     assert stored.created_at is not None
     assert stored.config == {
-        "input_smiles": "CC(=O)O[Na]",
+        "input_smiles": "c1ccc(N(=O)=O)cc1",
         "retrieval_type": "fusion",
         "top_k": RAG_TOP_K,
     }
@@ -187,14 +187,14 @@ def test_predict_endpoint_still_returns_200_when_completed_analysis_write_fails_
             yield session
 
     with _live_app_client(_read_only_db) as client:
-        resp = client.post("/api/predict-properties", json={"smiles": "CCCO"})
+        resp = client.post("/api/predict-properties", json={"smiles": "CCCCO"})
 
     assert resp.status_code == 200
     body = PredictionResponse(**resp.json())
     assert set(body.properties_xai_data.predictions) == set(TASKS)
     assert len(body.similar_compounds) == 2
     assert body.llm_summary == LLM_SUMMARY
-    assert "Failed to log analysis for CCCO" in caplog.text
+    assert "Failed to log analysis for CCCCO" in caplog.text
     with pg_session_factory() as db:
         assert db.scalars(select(Analysis)).all() == []
 
@@ -211,11 +211,11 @@ def test_predict_endpoint_rolls_back_aborted_retrieval_tx_and_logs_failed_analys
         )
 
     with pytest.raises(DataError):
-        live_db_client.post("/api/predict-properties", json={"smiles": "CCO"})
+        live_db_client.post("/api/predict-properties", json={"smiles": "CCCCO"})
 
     with pg_session_factory() as db:
         stored = db.scalars(select(Analysis).where(Analysis.results.is_(None))).one()
-    assert stored.standardized_input_smiles == "CCO"
+    assert stored.standardized_input_smiles == "CCCCO"
     assert stored.status == AnalysisStatus.FAILED
 
 
@@ -232,13 +232,13 @@ def test_concurrent_mixed_success_failure_and_invalid_requests_maintain_db_isola
     def _mixed_handler(request: httpx.Request) -> httpx.Response:
         if (
             request.url.path == "/gnn-xai/prediction_and_attribution"
-            and json.loads(request.content).get("smiles") == "CCCCO"
+            and json.loads(request.content).get("smiles") == "CCCCCCO"
         ):
             return httpx.Response(503, json={"message": "GNN overloaded"})
         return external_services.handle(request)
 
     mock_http(_mixed_handler)
-    batch = ["CCO", "CCCO", "CCCCO", "invalid_smiles", "[Na+]"]
+    batch = ["CCCCO", "CCCCCO", "CCCCCCO", "invalid_smiles", "[Na+]"]
 
     async def _fire_mixed() -> list[httpx.Response]:
         async with _live_async_client(db_dependency) as client:
@@ -258,10 +258,10 @@ def test_concurrent_mixed_success_failure_and_invalid_requests_maintain_db_isola
         by_smiles = {
             r.standardized_input_smiles: r for r in db.scalars(select(Analysis)).all()
         }
-    assert set(by_smiles) == {"CCO", "CCCO", "CCCCO"}
-    assert by_smiles["CCO"].status == AnalysisStatus.COMPLETED
-    assert by_smiles["CCO"].results is not None
-    assert by_smiles["CCCO"].status == AnalysisStatus.COMPLETED
-    assert by_smiles["CCCO"].results is not None
-    assert by_smiles["CCCCO"].status == AnalysisStatus.FAILED
-    assert by_smiles["CCCCO"].results is None
+    assert set(by_smiles) == {"CCCCO", "CCCCCO", "CCCCCCO"}
+    assert by_smiles["CCCCO"].status == AnalysisStatus.COMPLETED
+    assert by_smiles["CCCCO"].results is not None
+    assert by_smiles["CCCCCO"].status == AnalysisStatus.COMPLETED
+    assert by_smiles["CCCCCO"].results is not None
+    assert by_smiles["CCCCCCO"].status == AnalysisStatus.FAILED
+    assert by_smiles["CCCCCCO"].results is None
