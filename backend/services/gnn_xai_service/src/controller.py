@@ -11,6 +11,7 @@ from .model import (
     HealthResponse,
     InferenceRequest,
 )
+from .validation import VALIDATION_ERROR_MESSAGES
 
 logger = logging.getLogger(__name__)
 
@@ -78,10 +79,13 @@ async def prediction_and_attribution_endpoint(
             return result
 
         except MoleculeValidationError as exc:
-            logger.info("Molecule validation error: %s", exc)
+            logger.info("Molecule validation error (%s): %s", exc.code, exc)
+            message = VALIDATION_ERROR_MESSAGES.get(
+                exc.code, "Invalid molecular input."
+            )
             return JSONResponse(
                 status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
-                content={"message": "Invalid molecular input."},
+                content={"message": message},
             )
 
         except (ModelInferenceError, RuntimeError):

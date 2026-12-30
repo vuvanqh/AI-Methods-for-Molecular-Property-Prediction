@@ -11,8 +11,13 @@ from fastapi.testclient import TestClient
 
 from src.config import TASKS
 from src.controller import gnn_router
-from src.exceptions import ModelInferenceError, MoleculeValidationError
+from src.exceptions import (
+    ModelInferenceError,
+    MoleculeValidationError,
+    ValidationErrorCode,
+)
 from src.model import ErrorResponse, GNNXAIInferenceResponse
+from src.validation import VALIDATION_ERROR_MESSAGES
 from tests.unit.conftest import make_valid_inference_response
 
 ENDPOINT = "/gnn-xai/prediction_and_attribution"
@@ -116,6 +121,20 @@ def test_maps_exceptions_without_leaking_details(
     assert response.status_code == status
     assert ErrorResponse(**response.json()).message == expected_msg
     assert secret not in response.text
+
+
+@pytest.mark.parametrize("code", list(ValidationErrorCode))
+def test_maps_validation_error_codes_to_static_messages_without_leaking_details(
+    code: ValidationErrorCode,
+) -> None:
+    exc = MoleculeValidationError("internal-secret-detail", code=code)
+    response = TestClient(_create_test_app(_StubInferenceService([exc]))).post(
+        ENDPOINT, json={"smiles": "CCCCO"}
+    )
+
+    assert response.status_code == 422
+    assert ErrorResponse(**response.json()).message == VALIDATION_ERROR_MESSAGES[code]
+    assert "internal-secret-detail" not in response.text
 
 
 def test_returns_499_on_client_disconnect_via_asgi() -> None:
