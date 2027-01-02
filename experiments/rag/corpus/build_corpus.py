@@ -17,26 +17,25 @@ Data Sources:
     - TDC: every train/valid molecule of GNN splits whose parent structure exists in ChEMBL
 """
 
-import pandas as pd
-import numpy as np
-import experiments.rag.corpus.chembl_db as chembl_db
+import argparse
 import json
-
+import time
 from contextlib import closing
-from experiments.rag.corpus.corpus_config import corpus_config
 from pathlib import Path
+
+import numpy as np
+import pandas as pd
 from rdkit import Chem, rdBase
 from rdkit.Chem.MolStandardize import rdMolStandardize
-from experiments.rag.corpus.molecule_sampling_algorithms import random_sampling
-
-import argparse
-import time
 
 from experiments.rag.constants import (
     ACTIVE_COMMENTS,
     ENDPOINT_TARGETS,
     INACTIVE_COMMENTS,
 )
+from experiments.rag.corpus import chembl_db
+from experiments.rag.corpus.corpus_config import corpus_config
+from experiments.rag.corpus.molecule_sampling_algorithms import random_sampling
 
 """
 molregno = molecule registration number, internal for db querying; int
@@ -147,7 +146,7 @@ def main() -> None:
     args = parser.parse_args()
 
     start_time = time.perf_counter()
-    step = lambda msg: print(f"[{time.perf_counter() - start_time:6.2f} s] {msg}")  # noqa: E731
+    step = lambda msg: print(f"[{time.perf_counter() - start_time:6.2f} s] {msg}")
 
     with closing(chembl_db.open_connection(args.db_path)) as conn:
         chembl_release = chembl_db.get_chembl_version(conn)

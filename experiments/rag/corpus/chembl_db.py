@@ -1,6 +1,7 @@
 import sqlite3
-import pandas as pd
 from pathlib import Path
+
+import pandas as pd
 
 
 def open_connection(path: Path, mode: str = "ro") -> sqlite3.Connection:
@@ -76,7 +77,7 @@ def get_chembl_by_inchikey(
             join compound_structures cs on cs.molregno = mh.parent_molregno
             where cs.standard_inchi_key in ({inchikeys})
         """.format(inchikeys=",".join("?" * len(chunk)))
-        
+
         chembl_df = pd.read_sql(query, conn, params=chunk)
         chembl_df = chembl_df.rename(columns={"standard_inchi_key": "inchikey"})
 

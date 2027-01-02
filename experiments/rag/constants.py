@@ -1,8 +1,7 @@
 from backend.app.src.rag.config import (
-    ENDPOINT_TARGET_IDS,
-    ENDPOINT_TARGETS,
+    ENDPOINT_TARGET_IDS,  # noqa: F401
+    ENDPOINT_TARGETS,  # noqa: F401
 )
-
 
 ROC_AUC_LABELS = {"hERG_Karim"}
 METADATA_COLUMNS = {
