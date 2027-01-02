@@ -13,6 +13,7 @@ from .rag.augmentation import ClientStrategyBase, build_prompt, gather_evidence
 from .rag.augmentation.prompt_builder import order_neighbours_for_prompt
 from .rag.config import RAG_TOP_K, SOURCE_URL_TEMPLATES
 from .rag.morgan_fingerprint_helper import get_molecular_formula
+from .validation import validate_smiles
 
 logger = logging.getLogger(__name__)
 
@@ -34,9 +35,8 @@ async def predict_properties(
     gnn_client: GNNClient,
     db: Session,
 ) -> dict:
-    molecule = describe_molecule(
-        smiles
-    )  # rejects invalid SMILES before the expensive GNN call
+    validate_smiles(smiles)  # rejects invalid/SMILES outside of domain
+    molecule = describe_molecule(smiles)
     standardized_smiles = standardize_smiles(smiles)
     analysis_config = {
         "input_smiles": smiles,

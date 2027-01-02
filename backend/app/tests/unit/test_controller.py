@@ -12,6 +12,11 @@ from src import main as main_module
 from src.db.session import create_session_factory, get_db
 from src.descriptors import describe_molecule
 from src.model import ErrorResponse, PredictionResponse
+from src.validation import (
+    VALIDATION_ERROR_MESSAGES,
+    MoleculeValidationError,
+    ValidationErrorCode,
+)
 from tests.fakes import LLM_SUMMARY, gnn_payload
 
 
@@ -78,6 +83,21 @@ def test_predict_properties_endpoint_maps_domain_errors(
 
     assert resp.status_code == expected_status
     assert ErrorResponse(**resp.json()).message == expected_message
+
+
+@pytest.mark.parametrize("code", list(ValidationErrorCode))
+def test_predict_properties_endpoint_maps_validation_codes_without_leaking_details(
+    monkeypatch: pytest.MonkeyPatch, code: ValidationErrorCode
+) -> None:
+    client, _ = _setup_controller(
+        monkeypatch,
+        side_effect=MoleculeValidationError("internal-secret-detail", code=code),
+    )
+    resp = client.post("/api/predict-properties", json={"smiles": "CCCCO"})
+
+    assert resp.status_code == 422
+    assert ErrorResponse(**resp.json()).message == VALIDATION_ERROR_MESSAGES[code]
+    assert "internal-secret-detail" not in resp.text
 
 
 def test_predict_properties_endpoint_rejects_missing_smiles(

@@ -9,9 +9,14 @@ from rdkit import Chem
 
 from src import service as service_module
 from src.config import TASKS, TASKS_NUMBER
-from src.exceptions import ModelInferenceError, MoleculeValidationError
+from src.exceptions import (
+    ModelInferenceError,
+    MoleculeValidationError,
+    ValidationErrorCode,
+)
 from src.model import GNNXAIInferenceResponse
 from src.service import MolecularInferenceService
+from src.validation import MAX_HEAVY_ATOMS, MIN_HEAVY_ATOMS
 from tests.unit.conftest import StubGNNPredictor, StubXAIExplainer
 
 ServiceFixture = tuple[MolecularInferenceService, StubGNNPredictor, StubXAIExplainer]
@@ -38,7 +43,7 @@ def _pred_output(**overrides: torch.Tensor) -> dict[str, torch.Tensor]:
 
 @pytest.mark.parametrize(
     ("smiles", "graph_atoms", "total_atoms"),
-    [("CCO", 3, 9), ("O=C=O", 3, 3), ("[2H]CCO", 4, 9)],
+    [("CCCCO", 5, 15), ("c1ccccc1", 6, 12), ("[2H]c1ccccc1", 7, 12)],
 )
 def test_aligns_tasks_probabilities_and_atomscores(
     service_and_stubs: ServiceFixture,
@@ -86,7 +91,7 @@ def test_aligns_tasks_probabilities_and_atomscores(
 
 @pytest.mark.parametrize(
     ("smiles_a", "smiles_b"),
-    [("CCO", "OCC"), ("C[C@H](O)Cl", "O[C@@H](C)Cl")],
+    [("CCCCO", "OCCCC"), ("C[C@H](O)c1ccccc1", "O[C@@H](C)c1ccccc1")],
 )
 def test_canonicalizes_equivalent_smiles_identically(
     service_and_stubs: ServiceFixture, smiles_a: str, smiles_b: str
@@ -102,29 +107,65 @@ def test_canonicalizes_equivalent_smiles_identically(
 
 
 @pytest.mark.parametrize(
-    "invalid_input",
+    ("invalid_input", "expected_code"),
     [
-        "",
-        " \t\n ",
-        None,
-        123,
-        "not_a_smiles",
-        "C(C)(C)(C)(C)C",
-        "C",
-        "[Na+].[Cl-]",
-        "[H]C([H])([H])[H]",
+        ("", ValidationErrorCode.INVALID_SMILES),
+        (" \t\n ", ValidationErrorCode.INVALID_SMILES),
+        (None, ValidationErrorCode.INVALID_SMILES),
+        (123, ValidationErrorCode.INVALID_SMILES),
+        ("not_a_smiles", ValidationErrorCode.INVALID_SMILES),
+        ("C(C)(C)(C)(C)C", ValidationErrorCode.INVALID_SMILES),
+        ("C", ValidationErrorCode.NO_BONDS),
+        ("[Na+]", ValidationErrorCode.NO_BONDS),
+        ("[H]C([H])([H])[H]", ValidationErrorCode.NO_BONDS),
+        ("[Na+].[Cl-]", ValidationErrorCode.MULTI_FRAGMENT),
+        ("CCCCO.[Na+]", ValidationErrorCode.MULTI_FRAGMENT),
+        ("c1ccccc1.c1ccccc1", ValidationErrorCode.MULTI_FRAGMENT),
+        ("O=O", ValidationErrorCode.INORGANIC),
+        ("O=S(=O)(O)O", ValidationErrorCode.INORGANIC),
+        ("ClP(Cl)(Cl)(Cl)Cl", ValidationErrorCode.INORGANIC),
+        ("c1ccccc1[Hg]Cl", ValidationErrorCode.UNSUPPORTED_ELEMENT),
+        ("CCCC[Sn](CCCC)(CCCC)CCCC", ValidationErrorCode.UNSUPPORTED_ELEMENT),
+        ("CCO", ValidationErrorCode.TOO_SMALL),
+        ("O=C=O", ValidationErrorCode.TOO_SMALL),
+        ("C[C@H](O)Cl", ValidationErrorCode.TOO_SMALL),
+        ("C" * (MAX_HEAVY_ATOMS + 1), ValidationErrorCode.TOO_LARGE),
     ],
 )
 def test_rejects_invalid_smiles_without_calling_collaborators(
-    invalid_input: Any, service_and_stubs: ServiceFixture
+    invalid_input: Any,
+    expected_code: ValidationErrorCode,
+    service_and_stubs: ServiceFixture,
 ) -> None:
     service, predictor, explainer = service_and_stubs
 
-    with pytest.raises(MoleculeValidationError):
+    with pytest.raises(MoleculeValidationError) as exc_info:
         service.predict_and_explain(invalid_input)
 
+    assert exc_info.value.code == expected_code
     assert predictor.predict_call_count == 0
     assert explainer.explain_call_count == 0
+
+
+@pytest.mark.parametrize(
+    "smiles",
+    [
+        "C" * MIN_HEAVY_ATOMS,
+        "C" * MAX_HEAVY_ATOMS,
+        "OB(O)c1ccccc1",  # allowed Boron
+        "C[Si](C)(C)c1ccccc1",  # allowed Silicon
+    ],
+)
+def test_accepts_applicability_domain_boundaries(
+    smiles: str, service_and_stubs: ServiceFixture
+) -> None:
+    service, predictor, explainer = service_and_stubs
+
+    result = service.predict_and_explain(smiles)
+
+    assert set(result["predictions"]) == set(TASKS)
+    assert predictor.predict_call_count == 1
+    assert explainer.explain_call_count == 1
 
 
 def test_accepts_exact_boundary_probabilities_zero_and_one() -> None:
@@ -141,7 +182,7 @@ def test_accepts_exact_boundary_probabilities_zero_and_one() -> None:
         explainer=StubXAIExplainer(),
     )
 
-    result = service.predict_and_explain("CCO")
+    result = service.predict_and_explain("CCCCO")
 
     for idx, task in enumerate(TASKS):
         assert result["probabilities"][task] == (0.0 if idx % 2 == 0 else 1.0)
@@ -160,7 +201,7 @@ def test_rejects_invalid_probabilities_before_explainer(bad_prob: float) -> None
     )
 
     with pytest.raises(ModelInferenceError):
-        service.predict_and_explain("CCO")
+        service.predict_and_explain("CCCCO")
 
     assert explainer.explain_call_count == 0
 
@@ -186,7 +227,7 @@ def test_rejects_malformed_predictor_outputs(
     )
 
     with pytest.raises(ModelInferenceError):
-        service.predict_and_explain("CCO")
+        service.predict_and_explain("CCCCO")
 
     assert explainer.explain_call_count == 0
 
@@ -194,20 +235,21 @@ def test_rejects_malformed_predictor_outputs(
 @pytest.mark.parametrize(
     "faulty_scores",
     [
-        [[0.1, 0.2, 0.3] for _ in range(TASKS_NUMBER - 1)],
-        [[0.1, 0.2] for _ in range(TASKS_NUMBER)],
-        [[0.1, 0.2, 0.3] for _ in range(TASKS_NUMBER - 1)] + [[0.1, 0.2, 0.3, 0.4]],
+        [[0.1, 0.2, 0.3, 0.4, 0.5] for _ in range(TASKS_NUMBER - 1)],
+        [[0.1, 0.2, 0.3, 0.4] for _ in range(TASKS_NUMBER)],
+        [[0.1, 0.2, 0.3, 0.4, 0.5] for _ in range(TASKS_NUMBER - 1)]
+        + [[0.1, 0.2, 0.3, 0.4, 0.5, 0.6]],
         [
-            [float("nan"), 0.1, 0.2],
-            *[[0.1, 0.2, 0.3] for _ in range(TASKS_NUMBER - 1)],
+            [float("nan"), 0.1, 0.2, 0.3, 0.4],
+            *[[0.1, 0.2, 0.3, 0.4, 0.5] for _ in range(TASKS_NUMBER - 1)],
         ],
         [
-            [float("inf"), 0.1, 0.2],
-            *[[0.1, 0.2, 0.3] for _ in range(TASKS_NUMBER - 1)],
+            [float("inf"), 0.1, 0.2, 0.3, 0.4],
+            *[[0.1, 0.2, 0.3, 0.4, 0.5] for _ in range(TASKS_NUMBER - 1)],
         ],
         [
-            [float("-inf"), 0.1, 0.2],
-            *[[0.1, 0.2, 0.3] for _ in range(TASKS_NUMBER - 1)],
+            [float("-inf"), 0.1, 0.2, 0.3, 0.4],
+            *[[0.1, 0.2, 0.3, 0.4, 0.5] for _ in range(TASKS_NUMBER - 1)],
         ],
     ],
 )
@@ -218,7 +260,7 @@ def test_rejects_malformed_explainer_outputs(faulty_scores: list[list[float]]) -
     )
 
     with pytest.raises(ModelInferenceError):
-        service.predict_and_explain("CCO")
+        service.predict_and_explain("CCCCO")
 
 
 def test_propagates_predictor_error_without_calling_explainer() -> None:
@@ -229,7 +271,7 @@ def test_propagates_predictor_error_without_calling_explainer() -> None:
     )
 
     with pytest.raises(ModelInferenceError):
-        service.predict_and_explain("CCO")
+        service.predict_and_explain("CCCCO")
 
     assert explainer.explain_call_count == 0
 
@@ -242,7 +284,7 @@ def test_propagates_explainer_error() -> None:
     )
 
     with pytest.raises(ModelInferenceError):
-        service.predict_and_explain("CCO")
+        service.predict_and_explain("CCCCO")
 
     assert predictor.predict_call_count == 1
 
@@ -260,7 +302,7 @@ def test_rejects_mol_with_h_having_fewer_atoms_than_heavy_mol(
     )
 
     with pytest.raises(ModelInferenceError):
-        service.predict_and_explain("CCO")
+        service.predict_and_explain("CCCCO")
 
 
 def test_rejects_heavy_atom_type_mismatch(service_and_stubs: ServiceFixture) -> None:

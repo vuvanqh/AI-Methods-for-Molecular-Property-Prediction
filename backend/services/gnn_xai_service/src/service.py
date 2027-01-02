@@ -1,11 +1,10 @@
 import math
 
-from rdkit import Chem
-
 from .config import TASKS
-from .exceptions import ModelInferenceError, MoleculeValidationError
+from .exceptions import ModelInferenceError
 from .gnn_models.gnn_interface import GNNPredictor
 from .mol_block_generation import mol_block_generation
+from .validation import validate_smiles
 from .xai.xai_interface import XAIExplainer
 
 
@@ -22,41 +21,11 @@ class MolecularInferenceService:
         Validate a SMILES string, run multi-task GNN prediction and atom-level IG attribution,
         and generate an index-aligned MolBlock for 3Dmol.js visualization.
         """
-        # 1. Validate SMILES input
-        if not smiles or not isinstance(smiles, str) or not smiles.strip():
-            raise MoleculeValidationError("SMILES must not be empty.")
-
-        mol = Chem.MolFromSmiles(smiles)
-
-        if mol is None:
-            raise MoleculeValidationError("RDKit could not parse the provided SMILES.")
-
-        num_atoms_without_h = mol.GetNumAtoms()
-        if num_atoms_without_h == 0:
-            raise MoleculeValidationError(
-                "The molecule must contain at least one atom."
-            )
-
-        if mol.GetNumBonds() == 0:
-            raise MoleculeValidationError(
-                "The molecule must contain at least one bond."
-            )
-
-        # Normalize to canonical SMILES so chiral tags (@/@@) and atom indices are traversal-independent
-        canonical_smiles = Chem.MolToSmiles(mol, canonical=True)
-        mol = Chem.MolFromSmiles(canonical_smiles)
-        if mol is None:
-            raise MoleculeValidationError(
-                "RDKit could not re-parse the canonicalized SMILES."
-            )
+        # Validate SMILES syntax, if the moelcule is inside the chemical domain, and canonicalize
+        mol = validate_smiles(smiles)
         num_atoms_without_h = mol.GetNumAtoms()
 
-        if mol.GetNumBonds() == 0:
-            raise MoleculeValidationError(
-                "The molecule must contain at least one bond."
-            )
-
-        # 2. Run GNN model prediction
+        # Run GNN model prediction
         result = self.predictor.predict(mol)
 
         # Extract and validate probabilities
@@ -102,7 +71,7 @@ class MolecularInferenceService:
             task_name: bool(pred) for task_name, pred in zip(TASKS, predictions_list)
         }
 
-        # 3. Calculate atom-level XAI attributions (by target indices)
+        # Calculate atom-level XAI attributions (by target indices)
         raw_attribution_scores = self.explainer.explain(
             mol=mol,
             num_targets=len(TASKS),
@@ -113,7 +82,7 @@ class MolecularInferenceService:
                 f"Explainer returned {len(raw_attribution_scores)} target attributions, expected {len(TASKS)}"
             )
 
-        # 4. Generate 3D MolBlock representation and get mol_with_h
+        # Generate 3D MolBlock representation and get mol_with_h
         molblock, mol_with_h = mol_block_generation(mol)
         num_atoms_with_h = mol_with_h.GetNumAtoms()
 
@@ -127,7 +96,7 @@ class MolecularInferenceService:
             mol, num_atoms_without_h, mol_with_h, num_atoms_with_h
         )
 
-        # 5. Map target index to task names and build atom scores dictionary using real Atom.GetIdx()
+        # Map target index to task names and build atom scores dictionary using real Atom.GetIdx()
         atom_scores = {}
 
         for task_index, task_name in enumerate(TASKS):

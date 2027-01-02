@@ -5,8 +5,10 @@ import pytest
 from rdkit import Chem
 
 from src.config import BINARY_PREDICTION_THRESHOLDS, TASKS
+from src.exceptions import MoleculeValidationError, ValidationErrorCode
 from src.model import GNNXAIInferenceResponse
 from src.service import MolecularInferenceService
+from src.validation import MAX_HEAVY_ATOMS
 
 
 def _assert_aligned_v2000_response(
@@ -69,12 +71,12 @@ def _assert_aligned_v2000_response(
 @pytest.mark.parametrize(
     ("smiles", "expected_graph_atoms", "expected_total_atoms", "expect_3d_nonplanar"),
     [
-        ("C[C@H](O)Cl", 4, 9, True),  # tetrahedral stereocenter -> 3D with non-zero Z
-        ("[2H]CCO", 4, 9, False),  # deuterium stays in graph; 5 added H's are None
-        ("O=C=O", 3, 3, False),  # hydrogen-free linear molecule: zero None entries
-        ("CCO.[Na+]", 4, 10, False),  # multi-fragment salt with unbonded counterion
+        ("C[C@H](O)c1ccccc1", 9, 19, True),  # tetrahedral stereocenter -> 3D non-zero Z
+        ("[2H]c1ccccc1", 7, 12, False),  # deuterium stays in graph; 5 added H's are None
+        ("O=C(O)c1ccccc1O", 10, 16, False),  # salicylic acid
         ("O=P(O)(O)c1ccc(Br)cc1", 11, 17, False),  # P + Br aryl phosphonic acid
-        ("FC(F)(F)S(=O)(=O)NCC[NH3+].[Cl-]", 12, 20, False),  # F, S, N+/Cl- HCl salt
+        ("OB(O)c1ccc(F)cc1", 10, 16, False),  # B + F boronic acid
+        ("C[Si](C)(C)c1ccccc1", 10, 24, False),  # Si organosilicon
     ],
 )
 def test_service_aligns_atomscores_with_parsed_v2000_molblock_indices(
@@ -101,8 +103,8 @@ def test_service_canonicalization_produces_identical_full_payload_for_equivalent
     real_inference_service: MolecularInferenceService,
 ) -> None:
     """Equivalent chiral SMILES spellings yield identical predictions, probabilities, atomscores, and MolBlock."""
-    result_a = real_inference_service.predict_and_explain("C[C@H](O)Cl")
-    result_b = real_inference_service.predict_and_explain("O[C@@H](C)Cl")
+    result_a = real_inference_service.predict_and_explain("C[C@H](O)c1ccccc1")
+    result_b = real_inference_service.predict_and_explain("O[C@@H](C)c1ccccc1")
 
     assert result_a["predictions"] == result_b["predictions"]
     assert result_a["molblock"] == result_b["molblock"]
@@ -135,3 +137,24 @@ def test_service_degrades_strained_cage_to_2d_molblock_with_aligned_atomscores(
     assert all(abs(pos.z) < 1e-6 for pos in positions)
     assert max(pos.x for pos in positions) - min(pos.x for pos in positions) > 1.0
     assert max(pos.y for pos in positions) - min(pos.y for pos in positions) > 1.0
+
+
+@pytest.mark.parametrize(
+    ("smiles", "expected_code"),
+    [
+        ("CCO.[Na+]", ValidationErrorCode.MULTI_FRAGMENT),
+        ("O=C=O", ValidationErrorCode.TOO_SMALL),
+        ("O=S(=O)(O)O", ValidationErrorCode.INORGANIC),
+        ("c1ccccc1[Hg]Cl", ValidationErrorCode.UNSUPPORTED_ELEMENT),
+        ("C" * (MAX_HEAVY_ATOMS + 1), ValidationErrorCode.TOO_LARGE),
+    ],
+)
+def test_service_rejects_out_of_domain_molecules(
+    real_inference_service: MolecularInferenceService,
+    smiles: str,
+    expected_code: ValidationErrorCode,
+) -> None:
+    """Out-of-domain molecules raise MoleculeValidationError with the expected static code."""
+    with pytest.raises(MoleculeValidationError) as exc_info:
+        real_inference_service.predict_and_explain(smiles)
+    assert exc_info.value.code == expected_code

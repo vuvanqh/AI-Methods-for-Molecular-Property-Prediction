@@ -5,6 +5,7 @@ from sqlalchemy.orm import Session
 from .db.session import get_db
 from .model import ErrorResponse, HealthResponse, InferenceRequest, PredictionResponse
 from .service import predict_properties
+from .validation import VALIDATION_ERROR_MESSAGES, MoleculeValidationError
 
 app_router = APIRouter()
 
@@ -66,6 +67,15 @@ async def predict_properties_endpoint(
             db,
         )
         return result
+
+    except MoleculeValidationError as exc:
+        message = VALIDATION_ERROR_MESSAGES.get(
+            exc.code, "The molecule could not be processed."
+        )
+        return JSONResponse(
+            status_code=422,
+            content={"message": message},
+        )
 
     except ValueError:
         return JSONResponse(

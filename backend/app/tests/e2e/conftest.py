@@ -23,21 +23,21 @@ EMBEDDING_DIM = 512
 # `SemanticRetrieval` filters on --- a mismatch returns no rows and looks like a retrieval bug
 APP_EMBEDDER = ChemeleonEmbeddings()
 
-ETHANOL_SMILES = "CCO"
-PROPANOL_SMILES = "CCCO"
+BUTANOL_SMILES = "CCCCO"
+PENTANOL_SMILES = "CCCCCO"
 SALICYLIC_SMILES = "O=C(O)c1ccccc1O"
 
-ETHANOL_CHEMBL_ID = "CHEMBL545"
-PROPANOL_CHEMBL_ID = "CHEMBL14687"
+BUTANOL_CHEMBL_ID = "CHEMBL545"
+PENTANOL_CHEMBL_ID = "CHEMBL14687"
 SALICYLIC_CHEMBL_ID = "CHEMBL424"
-ETHANOL_DOC_ID = "CHEMBL_DOC_ETHANOL"
-ETHANOL_DOC_ABSTRACT = (
-    "Microsomal assays measured ethanol inhibition against human CYP3A4."
+BUTANOL_DOC_ID = "CHEMBL_DOC_BUTANOL"
+BUTANOL_DOC_ABSTRACT = (
+    "Microsomal assays measured butanol inhibition against human CYP3A4."
 )
 
 DEFAULT_CORPUS: tuple[tuple[str, tuple[tuple[str, str], ...]], ...] = (
-    (ETHANOL_SMILES, (("ChEMBL", ETHANOL_CHEMBL_ID),)),
-    (PROPANOL_SMILES, (("ChEMBL", PROPANOL_CHEMBL_ID), ("Unknown", "X1"))),
+    (BUTANOL_SMILES, (("ChEMBL", BUTANOL_CHEMBL_ID),)),
+    (PENTANOL_SMILES, (("ChEMBL", PENTANOL_CHEMBL_ID), ("Unknown", "X1"))),
     (SALICYLIC_SMILES, (("ChEMBL", SALICYLIC_CHEMBL_ID), ("Unknown", "X2"))),
 )
 
@@ -97,25 +97,25 @@ class E2ETransportController:
             and request.url.params.get(
                 "molecule_structures__canonical_smiles__flexmatch"
             )
-            == ETHANOL_SMILES
+            == BUTANOL_SMILES
         ):
             return httpx.Response(
                 200,
                 json={
-                    "molecules": [{"molecule_chembl_id": ETHANOL_CHEMBL_ID}],
+                    "molecules": [{"molecule_chembl_id": BUTANOL_CHEMBL_ID}],
                     "page_meta": {"next": None},
                 },
             )
         if (
             path == "/chembl/api/data/activity.json"
-            and request.url.params.get("molecule_chembl_id") == ETHANOL_CHEMBL_ID
+            and request.url.params.get("molecule_chembl_id") == BUTANOL_CHEMBL_ID
         ):
             return httpx.Response(
                 200,
                 json={
                     "activities": [
                         {
-                            "molecule_chembl_id": ETHANOL_CHEMBL_ID,
+                            "molecule_chembl_id": BUTANOL_CHEMBL_ID,
                             "target_chembl_id": "CHEMBL340",
                             "target_pref_name": "CYP3A4",
                             "standard_type": "IC50",
@@ -125,7 +125,7 @@ class E2ETransportController:
                             "pchembl_value": "6.30",
                             "activity_comment": None,
                             "assay_description": "CYP3A4 inhibition assay",
-                            "document_chembl_id": ETHANOL_DOC_ID,
+                            "document_chembl_id": BUTANOL_DOC_ID,
                         }
                     ],
                     "page_meta": {"next": None},
@@ -135,18 +135,18 @@ class E2ETransportController:
             requested_ids = request.url.params.get("document_chembl_id__in", "").split(
                 ","
             )
-            if ETHANOL_DOC_ID in requested_ids:
+            if BUTANOL_DOC_ID in requested_ids:
                 return httpx.Response(
                     200,
                     json={
                         "documents": [
                             {
-                                "document_chembl_id": ETHANOL_DOC_ID,
-                                "title": "Ethanol CYP3A4 study",
-                                "abstract": ETHANOL_DOC_ABSTRACT,
+                                "document_chembl_id": BUTANOL_DOC_ID,
+                                "title": "Butanol CYP3A4 study",
+                                "abstract": BUTANOL_DOC_ABSTRACT,
                                 "journal": "Drug Metab. Dispos.",
                                 "year": 2018,
-                                "doi": "10.1/ethanol",
+                                "doi": "10.1/butanol",
                             }
                         ],
                         "page_meta": {"next": None},
