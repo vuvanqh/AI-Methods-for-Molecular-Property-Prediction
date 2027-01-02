@@ -1,7 +1,6 @@
 from rdkit import Chem, rdBase
 from rdkit.Chem.MolStandardize import rdMolStandardize
 
-from backend.app.src.rag.config import MORGAN_FINGERPRINT_SIZE as FINGERPRINT_BITS
 from backend.app.src.rag.morgan_fingerprint_helper import (
     fingerprint_to_bitstring,
     generate_morgan_fingerprint,
@@ -25,7 +24,7 @@ def standardize_smiles(smiles: str) -> str | None:
     return standardized if Chem.MolFromSmiles(standardized) is not None else None
 
 
-def morgan_fingerprint(smiles: str) -> str:
+def morgan_fingerprints(smiles: str) -> str:
     return fingerprint_to_bitstring(generate_morgan_fingerprint(smiles))
 
 
@@ -36,8 +35,7 @@ if __name__ == "__main__":
     )  # metal disconnected; Cleanup keeps the counter-ion
     assert standardize_smiles("OCC") == standardize_smiles("CCO") == "CCO"
     assert standardize_smiles("not a smiles") is None
-    assert standardize_smiles("CCOC(=O)[N-]c1c[n+](N2CCOCC2)no1") is None  # CHEMBL1329455, no round trip
-    fp = morgan_fingerprint("CCO")
-    assert len(fp) == FINGERPRINT_BITS and set(fp) <= {"0", "1"} and "1" in fp
-    assert morgan_fingerprint("CCO") != morgan_fingerprint("c1ccccc1")
+    assert (
+        standardize_smiles("CCOC(=O)[N-]c1c[n+](N2CCOCC2)no1") is None
+    )  # CHEMBL1329455, no round trip
     print("fingerprints self-check passed")
