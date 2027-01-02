@@ -263,3 +263,17 @@ Thumbs.db
 
 
 .idea/
+
+# TLS roots of an intercepting proxy/antivirus, dropped in so the image can reach PyPI: machine-specific
+backend/app/certs/*.crt
+frontend/certs/*.crt
+
+
+mlruns/
+plans/
+results/
+docs/
+mlflow.db
+
+*.bat
+*.ps1
