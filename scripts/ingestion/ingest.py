@@ -13,23 +13,23 @@ embeddings for the same `(model, version)` are skipped. Running again with a dif
 or `--checkpoint` reuses existing molecules/fingerprints and only adds the new model's embeddings.
 """
 
-from uuid import UUID
 import argparse
 import logging
 import time
-import pandas as pd
+from pathlib import Path
+from uuid import UUID
 
-from scripts.ingestion.ingestion_config import ingestion_config
+import pandas as pd
 from sqlalchemy import create_engine, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
-from pathlib import Path
 
 from backend.app.src.db.models import Molecule, MoleculeEmbedding, MoleculeSource
 from backend.app.src.rag.embeddings.base_embeddings import BaseEmbeddings
+from scripts.ingestion.ingestion_config import ingestion_config
 
 from .embeddings import MODELS, build_embedder
-from .fingerprints import standardize_smiles, morgan_fingerprints
+from .fingerprints import morgan_fingerprints, standardize_smiles
 
 PROVIDER = "ChEMBL"
 

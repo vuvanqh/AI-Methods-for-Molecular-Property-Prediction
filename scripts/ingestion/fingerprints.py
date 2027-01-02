@@ -2,8 +2,8 @@ from rdkit import Chem, rdBase
 from rdkit.Chem.MolStandardize import rdMolStandardize
 
 from backend.app.src.rag.morgan_fingerprint_helper import (
-    generate_morgan_fingerprint,
     fingerprint_to_bitstring,
+    generate_morgan_fingerprint,
 )
 
 # ChEMBL triggers thousands of harmless sanitization warnings
